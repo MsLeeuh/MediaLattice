@@ -1,0 +1,930 @@
+@* ============================================================================
+   File: Views/Media/Add.cshtml
+   Project: MediaLattice (Personal Media Library Management Web Application)
+   Description: Multi-tier Add Media workflow (Category -> Format -> Video Game
+                Platform -> PC Digital Storefront tier) with last-used-first
+                dynamic ordering, API-ordered metadata auto-fill, Enter-key
+                lookup trigger on Title (preventing accidental form submits),
+                "Well Loved" condition rating, Loaned Out tracking, and Lost or
+                Misplaced tracking.
+   ============================================================================ *@
+@model MediaLattice.Models.MediaItem
+@{
+    ViewData["Title"] = "Add New Media";
+    bool hasValidationErrors = !ViewData.ModelState.IsValid;
+}
+
+@* ============================================================================
+   STEP 1–4: Category -> Format -> Video Game System -> PC Storefront Box
+   ============================================================================ *@
+<div id="selectionWizard" class="@(hasValidationErrors ? "d-none" : "")">
+    <div class="row justify-content-center my-3">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-4 p-md-5">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <h1 class="h4 fw-bold mb-1 lattice-heading">Add Media to Your Library</h1>
+                            <p class="text-muted small mb-0">Step 1: Choose the type of media you are cataloging</p>
+                        </div>
+                        <a asp-controller="Media" asp-action="Index" class="btn btn-sm btn-outline-secondary">Cancel</a>
+                    </div>
+
+                    @* Tier 1: Primary Media Category *@
+                    <div class="row row-cols-2 row-cols-sm-3 g-3 mb-4" id="categoryTier">
+                        <div class="col">
+                            <button type="button" class="btn btn-outline-secondary w-100 py-3 fw-semibold category-choice" data-category="Books">
+                                Books
+                            </button>
+                        </div>
+                        <div class="col">
+                            <button type="button" class="btn btn-outline-secondary w-100 py-3 fw-semibold category-choice" data-category="Movies &amp; TV">
+                                Movies &amp; TV
+                            </button>
+                        </div>
+                        <div class="col">
+                            <button type="button" class="btn btn-outline-secondary w-100 py-3 fw-semibold category-choice" data-category="Audio">
+                                Audio
+                            </button>
+                        </div>
+                        <div class="col">
+                            <button type="button" class="btn btn-outline-secondary w-100 py-3 fw-semibold category-choice" data-category="Video Games">
+                                Video Games
+                            </button>
+                        </div>
+                        <div class="col">
+                            <button type="button" class="btn btn-outline-secondary w-100 py-3 fw-semibold category-choice" data-category="Board Games">
+                                Board Games
+                            </button>
+                        </div>
+                        <div class="col">
+                            <button type="button" class="btn btn-outline-secondary w-100 py-3 fw-semibold category-choice" data-category="Puzzles">
+                                Puzzles
+                            </button>
+                        </div>
+                    </div>
+
+                    @* Tier 2: Format Selection *@
+                    <div id="formatTier" class="d-none pt-3 border-top">
+                        <p class="text-muted small mb-3">
+                            Step 2: Choose the format for <strong id="selectedCategoryLabel" class="lattice-heading"></strong>
+                        </p>
+                        <div class="row row-cols-2 row-cols-sm-3 g-3" id="formatChoicesContainer"></div>
+                    </div>
+
+                    @* Tier 3: Video Game System / Platform Selection *@
+                    <div id="platformTier" class="d-none pt-3 mt-4 border-top">
+                        <p class="text-muted small mb-3">
+                            Step 3: Choose the system / platform for <strong id="selectedGameFormatLabel" class="lattice-heading"></strong>
+                        </p>
+                        <div class="row row-cols-2 row-cols-sm-3 g-2" id="platformChoicesContainer"></div>
+                    </div>
+
+                    @* Tier 4: PC Digital Storefront / Streaming Platform Selection *@
+                    <div id="pcStorefrontTier" class="d-none pt-3 mt-4 border-top">
+                        <p class="text-muted small mb-3">
+                            Step 4: Choose the PC digital storefront or streaming platform
+                        </p>
+                        <div class="row row-cols-2 row-cols-sm-3 g-2" id="pcStorefrontChoicesContainer"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ============================================================================
+   FORM VIEW: API-Ordered Media Entry Form
+   ============================================================================ *@
+<div id="mediaEntryFormWrapper" class="@(hasValidationErrors ? "" : "d-none")">
+    <div class="row justify-content-center">
+        <div class="col-lg-9">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fw-bold">New Item:</span>
+                        <span id="activeSelectionBadge" class="badge bg-info text-dark fs-6">
+                            @Model.Category &bull; @Model.SubFormat
+                        </span>
+                    </div>
+                    <button type="button" id="changeTypeBtn" class="btn btn-sm btn-outline-secondary">
+                        Change Type / Format
+                    </button>
+                </div>
+
+                <div class="card-body p-4">
+                    <form asp-controller="Media" asp-action="Add" method="post" id="addMediaForm">
+                        @Html.AntiForgeryToken()
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+
+                        <input type="hidden" asp-for="Category" id="CategoryInput" />
+                        <input type="hidden" asp-for="SubFormat" id="SubFormatInput" />
+
+                        @* ------------------------------------------------------------
+                           1. Title + Inline "Look Up Title" Trigger
+                           ------------------------------------------------------------ *@
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label asp-for="Title" class="form-label fw-semibold mb-0">Title <span class="text-danger">*</span></label>
+                                <a href="#" id="lookupTitleLink" class="small fw-semibold text-decoration-none lattice-heading">
+                                    Look Up Title
+                                </a>
+                            </div>
+                            <input asp-for="Title" id="TitleInput" class="form-control form-control-lg" placeholder="Enter title (or ISBN) and press Enter or click Look Up Title..." required />
+                            <span asp-validation-for="Title" class="text-danger small"></span>
+                            <div id="lookupStatus" class="small text-muted mt-1"></div>
+                        </div>
+
+                        @* Candidate API Match Picker *@
+                        <div id="lookupResultsContainer" class="d-none mb-4 p-3 rounded-2 lattice-surface-box">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold lattice-heading">Select a matching title to auto-fill:</span>
+                                <button type="button" id="closeLookupResults" class="btn-close btn-sm" aria-label="Close"></button>
+                            </div>
+                            <div id="lookupResultsList" class="d-flex flex-column gap-2"></div>
+                        </div>
+
+                        @* ------------------------------------------------------------
+                           2. Primary Creator / Publisher (Category-Aware)
+                           ------------------------------------------------------------ *@
+
+                        @* Books & Audiobooks (whether entered under Books or Audio) *@
+                        <div class="row g-3 mb-3 category-fields" data-group="book-fields">
+                            <div class="col-md-6">
+                                <label asp-for="Author" class="form-label fw-semibold">Author</label>
+                                <input asp-for="Author" id="AuthorInput" class="form-control" placeholder="Author full name" />
+                            </div>
+                            <div class="col-md-6" id="narratorFieldCol">
+                                <label asp-for="Narrator" class="form-label fw-semibold">Narrator</label>
+                                <input asp-for="Narrator" id="NarratorInput" class="form-control" placeholder="Audiobook narrator (if applicable)" />
+                            </div>
+                        </div>
+
+                        @* Movies & TV *@
+                        <div class="row g-3 mb-3 category-fields d-none" data-group="movie-fields">
+                            <div class="col-md-6">
+                                <label asp-for="Director" class="form-label fw-semibold">Director / Creator</label>
+                                <input asp-for="Director" id="DirectorInput" class="form-control" placeholder="Director or showrunner" />
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="CastMembers" class="form-label fw-semibold">Cast Members</label>
+                                <input asp-for="CastMembers" id="CastMembersInput" class="form-control" placeholder="Lead actors" />
+                            </div>
+                        </div>
+
+                        @* Audio (Music Formats: Digital, CD, Vinyl, Cassette, 8-Track) *@
+                        <div class="row g-3 mb-3 category-fields d-none" data-group="music-fields">
+                            <div class="col-md-6">
+                                <label asp-for="Artist" class="form-label fw-semibold">Artist / Band</label>
+                                <input asp-for="Artist" id="ArtistInput" class="form-control" placeholder="Recording artist or band" />
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="RecordLabel" class="form-label fw-semibold">Publisher / Record Label</label>
+                                <input asp-for="RecordLabel" id="RecordLabelInput" class="form-control" placeholder="Record label" />
+                            </div>
+                        </div>
+
+                        @* Video Games *@
+                        <div class="row g-3 mb-3 category-fields d-none" data-group="videogame-fields">
+                            <div class="col-md-6">
+                                <label asp-for="Developer" class="form-label fw-semibold">Developer / Publisher</label>
+                                <input asp-for="Developer" id="DeveloperInput" class="form-control" placeholder="Studio or publisher" />
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="Platform" class="form-label fw-semibold">Platform / Console</label>
+                                <input asp-for="Platform" id="PlatformInput" class="form-control" placeholder="e.g., Nintendo Switch 2, PS5, PC (Steam)" />
+                            </div>
+                        </div>
+
+                        @* Board Games *@
+                        <div class="row g-3 mb-3 category-fields d-none" data-group="boardgame-fields">
+                            <div class="col-md-6">
+                                <label asp-for="BoardGamePublisher" class="form-label fw-semibold">Designer / Publisher</label>
+                                <input asp-for="BoardGamePublisher" id="BoardGamePublisherInput" class="form-control" placeholder="Board game publisher" />
+                            </div>
+                            <div class="col-md-3">
+                                <label asp-for="PlayerCount" class="form-label fw-semibold">Player Count</label>
+                                <input asp-for="PlayerCount" id="PlayerCountInput" class="form-control" placeholder="e.g., 2-4 Players" />
+                            </div>
+                            <div class="col-md-3">
+                                <label asp-for="PlayTimeMinutes" class="form-label fw-semibold">Play Time (Min)</label>
+                                <input asp-for="PlayTimeMinutes" id="PlayTimeMinutesInput" class="form-control" placeholder="e.g., 45-60" />
+                            </div>
+                        </div>
+
+                        @* Puzzles *@
+                        <div class="row g-3 mb-3 category-fields d-none" data-group="puzzle-fields">
+                            <div class="col-md-6">
+                                <label asp-for="PuzzleBrand" class="form-label fw-semibold">Brand / Publisher</label>
+                                <input asp-for="PuzzleBrand" id="PuzzleBrandInput" class="form-control" placeholder="e.g., Ravensburger, Buffalo Games" />
+                            </div>
+                            <div class="col-md-3">
+                                <label asp-for="PieceCount" class="form-label fw-semibold">Piece Count</label>
+                                <input asp-for="PieceCount" id="PieceCountInput" type="number" class="form-control" placeholder="1000" />
+                            </div>
+                            <div class="col-md-3">
+                                <label asp-for="Dimensions" class="form-label fw-semibold">Dimensions</label>
+                                <input asp-for="Dimensions" id="DimensionsInput" class="form-control" placeholder="27 x 20 in" />
+                            </div>
+                        </div>
+
+                        @* ------------------------------------------------------------
+                           3. Shared Release Year & Genre
+                           ------------------------------------------------------------ *@
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label asp-for="ReleaseYear" class="form-label fw-semibold">Release Year</label>
+                                <input asp-for="ReleaseYear" id="ReleaseYearInput" type="number" class="form-control" placeholder="YYYY" />
+                            </div>
+                            <div class="col-md-8">
+                                <label asp-for="Genre" class="form-label fw-semibold">Genre / Theme</label>
+                                <input asp-for="Genre" id="GenreInput" class="form-control" placeholder="e.g., Science Fiction, Thriller, Rock, Strategy" />
+                            </div>
+                        </div>
+
+                        @* ------------------------------------------------------------
+                           4. Category-Specific Technical / Edition Specs
+                           ------------------------------------------------------------ *@
+                        <div class="row g-3 mb-3 category-fields" data-group="book-fields">
+                            <div class="col-md-4">
+                                <label asp-for="Isbn" class="form-label fw-semibold">ISBN</label>
+                                <input asp-for="Isbn" id="IsbnInput" class="form-control" placeholder="ISBN-10 or ISBN-13" />
+                            </div>
+                            <div class="col-md-4" id="pageCountCol">
+                                <label asp-for="PageCount" class="form-label fw-semibold">Page Count</label>
+                                <input asp-for="PageCount" id="PageCountInput" type="number" class="form-control" />
+                            </div>
+                            <div class="col-md-4">
+                                <label asp-for="SeriesName" class="form-label fw-semibold">Series Name</label>
+                                <input asp-for="SeriesName" id="SeriesNameInput" class="form-control" placeholder="Optional series" />
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="SeriesNumber" class="form-label fw-semibold">Book # in Series</label>
+                                <input asp-for="SeriesNumber" id="SeriesNumberInput" class="form-control" placeholder="e.g., 1" />
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="SeriesTotal" class="form-label fw-semibold">Total Books in Series</label>
+                                <input asp-for="SeriesTotal" id="SeriesTotalInput" type="number" class="form-control" placeholder="e.g., 3" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3 category-fields d-none" data-group="movie-fields">
+                            <div class="col-md-6">
+                                <label asp-for="ContentRating" class="form-label fw-semibold">Content Rating</label>
+                                <input asp-for="ContentRating" id="ContentRatingInput" class="form-control" placeholder="e.g., PG-13, R, TV-MA" />
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="RuntimeMinutes" class="form-label fw-semibold">Runtime (Minutes)</label>
+                                <input asp-for="RuntimeMinutes" id="RuntimeMinutesInput" type="number" class="form-control" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3 category-fields d-none" data-group="music-fields">
+                            <div class="col-md-6">
+                                <label asp-for="TrackCount" class="form-label fw-semibold">Track Count</label>
+                                <input asp-for="TrackCount" id="TrackCountInput" type="number" class="form-control" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3 category-fields d-none" data-group="videogame-fields">
+                            <div class="col-md-6">
+                                <label asp-for="EsrbRating" class="form-label fw-semibold">ESRB Rating</label>
+                                <input asp-for="EsrbRating" id="EsrbRatingInput" class="form-control" placeholder="e.g., E10+, T, M" />
+                            </div>
+                        </div>
+
+                        @* ------------------------------------------------------------
+                           5. Summary / Synopsis
+                           ------------------------------------------------------------ *@
+                        <div class="mb-3">
+                            <label asp-for="Synopsis" class="form-label fw-semibold">Summary / Synopsis</label>
+                            <textarea asp-for="Synopsis" id="SynopsisInput" class="form-control" rows="3" placeholder="Brief description, plot summary, or notes..."></textarea>
+                        </div>
+
+                        @* ------------------------------------------------------------
+                           6. Cover Art URL + Live Preview & Personal Ownership Details
+                           ------------------------------------------------------------ *@
+                        <div class="row g-3 mb-3 align-items-center">
+                            <div class="col-md-9">
+                                <label asp-for="ThumbnailUrl" class="form-label fw-semibold">Cover Art URL</label>
+                                <input asp-for="ThumbnailUrl" id="ThumbnailUrlInput" class="form-control" placeholder="Auto-filled by lookup or paste an image URL" />
+                                <div class="form-text">Leave blank to use the default category cover artwork.</div>
+                            </div>
+                            <div class="col-md-3 text-center">
+                                <img id="coverPreviewImg"
+                                     src="/images/default-book.png"
+                                     alt="Cover preview"
+                                     class="img-fluid rounded border shadow-sm"
+                                     style="max-height: 115px; object-fit: cover;" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label asp-for="PurchaseDate" class="form-label fw-semibold">Acquired / Purchase Date</label>
+                                <input asp-for="PurchaseDate" type="date" class="form-control" />
+                            </div>
+                            <div class="col-md-8">
+                                <label asp-for="EditionNotes" class="form-label fw-semibold">Edition / Box Set Notes</label>
+                                <input asp-for="EditionNotes" class="form-control" placeholder="e.g., 4-Film Collection, Complete Series, Director's Cut" />
+                            </div>
+                        </div>
+
+                        @* Physical-only fields (hidden for E-Book, Audiobook, or Digital) *@
+                        <div class="row g-3 mb-3" id="physicalOwnershipRow">
+                            <div class="col-md-6">
+                                <label asp-for="ShelfLocation" class="form-label fw-semibold">Shelf / Room Location</label>
+                                <input asp-for="ShelfLocation" class="form-control" placeholder="e.g., Living Room Bookcase, Den Cabinet" />
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="Condition" class="form-label fw-semibold">Condition</label>
+                                <select asp-for="Condition" class="form-select">
+                                    <option value="">-- Select Condition --</option>
+                                    <option value="Mint">Mint / Like New</option>
+                                    <option value="Good">Good</option>
+                                    <option value="Fair">Fair</option>
+                                    <option value="Well Loved">Well Loved</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        @* Reading / Listening Progress Toggle (visible for Books or any Audiobook) *@
+                        <div class="mb-3 form-check" id="startReadingWrapper">
+                            <input type="checkbox" class="form-check-input" id="startReadingNow" name="startReadingNow" value="true" />
+                            <label class="form-check-label fw-semibold" for="startReadingNow" id="startReadingLabel">
+                                Start Reading Now (adds to Currently Reading on your Home Hub)
+                            </label>
+                        </div>
+
+                        @* Currently Loaned Out Toggle (Physical items only; tracks borrower & date loaned, blue highlight border) *@
+                        <div class="mb-3" id="loanedOutWrapper">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="isLoanedOut" name="isLoanedOut" value="true" />
+                                <label class="form-check-label fw-semibold" for="isLoanedOut">
+                                    Currently Loaned Out (adds to Loaned Out on your Home Hub with a blue highlight border)
+                                </label>
+                            </div>
+                            <div class="row g-2 mt-1 ms-3 d-none" id="loanedOutInputGroup">
+                                <div class="col-md-5">
+                                    <label asp-for="LoanedTo" class="form-label small text-muted mb-1">Loaned To <span class="text-danger">*</span></label>
+                                    <input asp-for="LoanedTo" id="LoanedToInput" class="form-control form-control-sm" placeholder="Person's name" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label asp-for="LoanDate" class="form-label small text-muted mb-1">Date Loaned Out</label>
+                                    <input asp-for="LoanDate" id="LoanDateInput" type="date" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                </div>
+                            </div>
+                        </div>
+
+                        @* Lost or Misplaced Toggle (Physical items only; tracks date lost & highlights thumbnail in red) *@
+                        <div class="mb-4" id="lostOrMisplacedWrapper">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="isLostOrMisplaced" name="isLostOrMisplaced" value="true" />
+                                <label class="form-check-label fw-semibold" for="isLostOrMisplaced">
+                                    Lost or Misplaced (keeps item in catalog with a red highlight border)
+                                </label>
+                            </div>
+                            <div class="mt-2 ms-4 d-none" id="lostDateInputGroup" style="max-width: 240px;">
+                                <label asp-for="LostDate" class="form-label small text-muted mb-1">Date Marked Lost / Misplaced</label>
+                                <input asp-for="LostDate" type="date" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+                            <a asp-controller="Media" asp-action="Index" class="btn btn-outline-secondary px-4">Cancel</a>
+                            <button type="submit" class="btn btn-lattice-accent fw-semibold px-4">Save to Library</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            // Ordered format lists per primary category
+            const formatsByCategory = {
+                "Books": ["Hardcover", "Paperback", "E-Book", "Audiobook"],
+                "Movies & TV": ["4K UHD", "Blu-ray", "DVD", "Box Set", "Digital", "VHS"],
+                "Audio": ["Audiobook", "Digital", "CD", "Vinyl", "Cassette", "8-Track"],
+                "Video Games": ["Physical", "Digital"],
+                "Board Games": ["Standard Box", "Expansion", "Card Game", "Travel / Mini"],
+                "Puzzles": ["Standard Jigsaw", "3D Puzzle", "Wooden Puzzle", "Mystery Puzzle"]
+            };
+
+            // Physical gaming systems (modern consoles down through retro cartridge/disc systems)
+            const physicalGamePlatforms = [
+                "Nintendo Switch 2",
+                "Nintendo Switch",
+                "PS5",
+                "PS4",
+                "Xbox Series X|S",
+                "Xbox One",
+                "PC (Disc / Boxed)",
+                "PS3",
+                "PS2",
+                "PS1",
+                "PSP / PS Vita",
+                "Xbox 360",
+                "Original Xbox",
+                "Wii U",
+                "Wii",
+                "GameCube",
+                "Nintendo 64",
+                "SNES",
+                "NES",
+                "Nintendo DS / 3DS",
+                "Game Boy / GBA",
+                "Sega Dreamcast",
+                "Sega Saturn",
+                "Sega Genesis",
+                "Other / Retro"
+            ];
+
+            // Digital-capable gaming systems (selecting "PC" opens Tier 4 storefronts)
+            const digitalGamePlatforms = [
+                "Nintendo Switch 2",
+                "Nintendo Switch",
+                "PS5",
+                "PS4",
+                "Xbox Series X|S",
+                "Xbox One",
+                "PC",
+                "Meta Quest / Oculus",
+                "PS3",
+                "Xbox 360",
+                "Wii U / 3DS",
+                "Other Digital"
+            ];
+
+            // Tier 4 PC Digital Storefronts & Cloud Streaming Platforms
+            const pcDigitalStorefronts = [
+                "Steam",
+                "Amazon Luna",
+                "GOG",
+                "Epic Games",
+                "EA App",
+                "Xbox / PC Game Pass",
+                "Ubisoft Connect",
+                "Battle.net",
+                "itch.io",
+                "Rockstar Games",
+                "Prime Gaming",
+                "Other PC Platform"
+            ];
+
+            const defaultCoverByCategory = {
+                "Books": "/images/default-book.png",
+                "Movies & TV": "/images/default-movie.png",
+                "Audio": "/images/default-audio.png",
+                "Video Games": "/images/default-videogame.png",
+                "Board Games": "/images/default-boardgame.png",
+                "Puzzles": "/images/default-puzzle.png"
+            };
+
+            // Promotes the user's most recently chosen option to the first slot
+            function getOrderedOptions(storageKey, baseList) {
+                try {
+                    const lastUsed = localStorage.getItem(storageKey);
+                    if (lastUsed && baseList.includes(lastUsed)) {
+                        return [lastUsed, ...baseList.filter(item => item !== lastUsed)];
+                    }
+                } catch (e) { /* ignore storage restrictions */ }
+                return baseList;
+            }
+
+            function rememberOption(storageKey, value) {
+                try {
+                    localStorage.setItem(storageKey, value);
+                } catch (e) { /* ignore storage restrictions */ }
+            }
+
+            const wizard = document.getElementById("selectionWizard");
+            const formWrapper = document.getElementById("mediaEntryFormWrapper");
+            const addMediaForm = document.getElementById("addMediaForm");
+            const formatTier = document.getElementById("formatTier");
+            const formatChoicesContainer = document.getElementById("formatChoicesContainer");
+            const selectedCategoryLabel = document.getElementById("selectedCategoryLabel");
+
+            const platformTier = document.getElementById("platformTier");
+            const platformChoicesContainer = document.getElementById("platformChoicesContainer");
+            const selectedGameFormatLabel = document.getElementById("selectedGameFormatLabel");
+
+            const pcStorefrontTier = document.getElementById("pcStorefrontTier");
+            const pcStorefrontChoicesContainer = document.getElementById("pcStorefrontChoicesContainer");
+
+            const categoryInput = document.getElementById("CategoryInput");
+            const subFormatInput = document.getElementById("SubFormatInput");
+            const platformInput = document.getElementById("PlatformInput");
+            const activeSelectionBadge = document.getElementById("activeSelectionBadge");
+
+            const lookupTitleLink = document.getElementById("lookupTitleLink");
+            const titleInput = document.getElementById("TitleInput");
+            const lookupStatus = document.getElementById("lookupStatus");
+            const lookupResultsContainer = document.getElementById("lookupResultsContainer");
+            const lookupResultsList = document.getElementById("lookupResultsList");
+            const thumbnailUrlInput = document.getElementById("ThumbnailUrlInput");
+            const coverPreviewImg = document.getElementById("coverPreviewImg");
+
+            const startReadCheckbox = document.getElementById("startReadingNow");
+            const loanedCheckbox = document.getElementById("isLoanedOut");
+            const loanedInputGroup = document.getElementById("loanedOutInputGroup");
+            const loanedToInput = document.getElementById("LoanedToInput");
+            const lostCheckbox = document.getElementById("isLostOrMisplaced");
+            const lostDateGroup = document.getElementById("lostDateInputGroup");
+
+            let chosenCategory = categoryInput.value || "";
+            let chosenFormat = subFormatInput.value || "";
+            let chosenPlatform = platformInput.value || "";
+
+            // Prevent Enter key inside single-line inputs from prematurely submitting the form;
+            // pressing Enter inside Title triggers "Look Up Title" instead.
+            addMediaForm.addEventListener("keydown", function (e) {
+                if (e.key === "Enter" && e.target.tagName === "INPUT") {
+                    e.preventDefault();
+                    if (e.target.id === "TitleInput" && !lookupTitleLink.classList.contains("d-none")) {
+                        lookupTitleLink.click();
+                    }
+                }
+            });
+
+            // Keep Start Reading Now, Loaned Out, and Lost or Misplaced mutually exclusive
+            loanedCheckbox.addEventListener("change", function () {
+                loanedInputGroup.classList.toggle("d-none", !this.checked);
+                loanedToInput.required = this.checked;
+                if (this.checked) {
+                    if (startReadCheckbox) startReadCheckbox.checked = false;
+                    lostCheckbox.checked = false;
+                    lostDateGroup.classList.add("d-none");
+                    loanedToInput.focus();
+                } else {
+                    loanedToInput.value = "";
+                }
+            });
+
+            lostCheckbox.addEventListener("change", function () {
+                lostDateGroup.classList.toggle("d-none", !this.checked);
+                if (this.checked) {
+                    if (startReadCheckbox) startReadCheckbox.checked = false;
+                    loanedCheckbox.checked = false;
+                    loanedInputGroup.classList.add("d-none");
+                    loanedToInput.required = false;
+                    loanedToInput.value = "";
+                }
+            });
+
+            if (startReadCheckbox) {
+                startReadCheckbox.addEventListener("change", function () {
+                    if (this.checked) {
+                        lostCheckbox.checked = false;
+                        lostDateGroup.classList.add("d-none");
+                        loanedCheckbox.checked = false;
+                        loanedInputGroup.classList.add("d-none");
+                        loanedToInput.required = false;
+                        loanedToInput.value = "";
+                    }
+                });
+            }
+
+            // Tier 1: Category click -> populate Tier 2 Formats
+            document.querySelectorAll(".category-choice").forEach(btn => {
+                btn.addEventListener("click", function () {
+                    document.querySelectorAll(".category-choice").forEach(b => {
+                        b.classList.remove("btn-lattice-accent");
+                        b.classList.add("btn-outline-secondary");
+                    });
+                    this.classList.remove("btn-outline-secondary");
+                    this.classList.add("btn-lattice-accent");
+
+                    chosenCategory = this.getAttribute("data-category");
+                    selectedCategoryLabel.textContent = chosenCategory;
+                    platformTier.classList.add("d-none");
+                    pcStorefrontTier.classList.add("d-none");
+
+                    const orderedFormats = getOrderedOptions(
+                        `ml_last_format_${chosenCategory}`,
+                        formatsByCategory[chosenCategory] || []
+                    );
+
+                    formatChoicesContainer.innerHTML = "";
+                    orderedFormats.forEach(fmt => {
+                        const col = document.createElement("div");
+                        col.className = "col";
+                        const fmtBtn = document.createElement("button");
+                        fmtBtn.type = "button";
+                        fmtBtn.className = "btn btn-outline-secondary w-100 py-3 fw-semibold format-choice";
+                        fmtBtn.textContent = fmt;
+
+                        fmtBtn.addEventListener("click", () => {
+                            rememberOption(`ml_last_format_${chosenCategory}`, fmt);
+
+                            if (chosenCategory === "Video Games") {
+                                document.querySelectorAll(".format-choice").forEach(fb => {
+                                    fb.classList.remove("btn-lattice-accent");
+                                    fb.classList.add("btn-outline-secondary");
+                                });
+                                fmtBtn.classList.remove("btn-outline-secondary");
+                                fmtBtn.classList.add("btn-lattice-accent");
+                                openPlatformTier(fmt);
+                            } else {
+                                openEntryForm(chosenCategory, fmt, "");
+                            }
+                        });
+
+                        col.appendChild(fmtBtn);
+                        formatChoicesContainer.appendChild(col);
+                    });
+
+                    formatTier.classList.remove("d-none");
+                });
+            });
+
+            // Tier 3 (Video Games only): System / Platform selection
+            function openPlatformTier(gameFormat) {
+                chosenFormat = gameFormat;
+                selectedGameFormatLabel.textContent = gameFormat;
+                pcStorefrontTier.classList.add("d-none");
+
+                const basePlatforms = gameFormat === "Digital"
+                    ? digitalGamePlatforms
+                    : physicalGamePlatforms;
+
+                const orderedPlatforms = getOrderedOptions(`ml_last_game_platform_${gameFormat}`, basePlatforms);
+                platformChoicesContainer.innerHTML = "";
+
+                orderedPlatforms.forEach(sys => {
+                    const col = document.createElement("div");
+                    col.className = "col";
+                    const sysBtn = document.createElement("button");
+                    sysBtn.type = "button";
+                    sysBtn.className = "btn btn-outline-secondary w-100 py-2 fw-semibold platform-choice";
+                    sysBtn.textContent = sys;
+
+                    sysBtn.addEventListener("click", () => {
+                        rememberOption(`ml_last_game_platform_${gameFormat}`, sys);
+
+                        if (gameFormat === "Digital" && sys === "PC") {
+                            document.querySelectorAll(".platform-choice").forEach(pb => {
+                                pb.classList.remove("btn-lattice-accent");
+                                pb.classList.add("btn-outline-secondary");
+                            });
+                            sysBtn.classList.remove("btn-outline-secondary");
+                            sysBtn.classList.add("btn-lattice-accent");
+                            openPcStorefrontTier(gameFormat);
+                        } else {
+                            openEntryForm("Video Games", gameFormat, sys);
+                        }
+                    });
+
+                    col.appendChild(sysBtn);
+                    platformChoicesContainer.appendChild(col);
+                });
+
+                platformTier.classList.remove("d-none");
+            }
+
+            // Tier 4 (Digital -> PC only): PC Storefront / Cloud Streaming Platform
+            function openPcStorefrontTier(gameFormat) {
+                const orderedStores = getOrderedOptions("ml_last_pc_storefront", pcDigitalStorefronts);
+                pcStorefrontChoicesContainer.innerHTML = "";
+
+                orderedStores.forEach(store => {
+                    const col = document.createElement("div");
+                    col.className = "col";
+                    const storeBtn = document.createElement("button");
+                    storeBtn.type = "button";
+                    storeBtn.className = "btn btn-outline-secondary w-100 py-2 fw-semibold";
+                    storeBtn.textContent = store;
+
+                    storeBtn.addEventListener("click", () => {
+                        rememberOption("ml_last_pc_storefront", store);
+                        openEntryForm("Video Games", gameFormat, `PC (${store})`);
+                    });
+
+                    col.appendChild(storeBtn);
+                    pcStorefrontChoicesContainer.appendChild(col);
+                });
+
+                pcStorefrontTier.classList.remove("d-none");
+            }
+
+            // Transition to the API-ordered entry form
+            function openEntryForm(category, format, platform) {
+                chosenCategory = category;
+                chosenFormat = format;
+                chosenPlatform = platform || "";
+
+                categoryInput.value = category;
+                subFormatInput.value = format;
+                platformInput.value = chosenPlatform;
+
+                activeSelectionBadge.textContent = chosenPlatform
+                    ? `${category} • ${format} (${chosenPlatform})`
+                    : `${category} • ${format}`;
+
+                configureFormForSelection(category, format);
+
+                wizard.classList.add("d-none");
+                formWrapper.classList.remove("d-none");
+                titleInput.focus();
+            }
+
+            // Re-open wizard if user clicks "Change Type / Format"
+            document.getElementById("changeTypeBtn").addEventListener("click", function () {
+                lookupResultsContainer.classList.add("d-none");
+                lookupStatus.textContent = "";
+                formWrapper.classList.add("d-none");
+                wizard.classList.remove("d-none");
+            });
+
+            function configureFormForSelection(category, format) {
+                const isAudiobook = format.toLowerCase() === "audiobook";
+                const isDigital = ["e-book", "audiobook", "digital"].includes(format.toLowerCase());
+                const supportsProgress = category === "Books" || isAudiobook;
+
+                document.querySelectorAll(".category-fields").forEach(el => el.classList.add("d-none"));
+
+                if (category === "Books" || isAudiobook) {
+                    document.querySelectorAll('[data-group="book-fields"]').forEach(el => el.classList.remove("d-none"));
+                    document.getElementById("narratorFieldCol").classList.toggle("d-none", !isAudiobook);
+                    document.getElementById("pageCountCol").classList.toggle("d-none", isAudiobook);
+                } else if (category === "Movies & TV") {
+                    document.querySelectorAll('[data-group="movie-fields"]').forEach(el => el.classList.remove("d-none"));
+                } else if (category === "Audio") {
+                    document.querySelectorAll('[data-group="music-fields"]').forEach(el => el.classList.remove("d-none"));
+                } else if (category === "Video Games") {
+                    document.querySelectorAll('[data-group="videogame-fields"]').forEach(el => el.classList.remove("d-none"));
+                } else if (category === "Board Games") {
+                    document.querySelectorAll('[data-group="boardgame-fields"]').forEach(el => el.classList.remove("d-none"));
+                } else if (category === "Puzzles") {
+                    document.querySelectorAll('[data-group="puzzle-fields"]').forEach(el => el.classList.remove("d-none"));
+                }
+
+                // Physical-only rows (Shelf Location, Condition, Loaned Out, Lost or Misplaced) hide for digital media
+                document.getElementById("physicalOwnershipRow").classList.toggle("d-none", isDigital);
+
+                const loanedWrapper = document.getElementById("loanedOutWrapper");
+                loanedWrapper.classList.toggle("d-none", isDigital);
+                if (isDigital) {
+                    loanedCheckbox.checked = false;
+                    loanedInputGroup.classList.add("d-none");
+                    loanedToInput.required = false;
+                    loanedToInput.value = "";
+                }
+
+                const lostWrapper = document.getElementById("lostOrMisplacedWrapper");
+                lostWrapper.classList.toggle("d-none", isDigital);
+                if (isDigital) {
+                    lostCheckbox.checked = false;
+                    lostDateGroup.classList.add("d-none");
+                }
+
+                // Configure Start Reading / Listening checkbox
+                const startWrapper = document.getElementById("startReadingWrapper");
+                const startLabel = document.getElementById("startReadingLabel");
+                if (supportsProgress) {
+                    startWrapper.classList.remove("d-none");
+                    startLabel.textContent = isAudiobook
+                        ? "Start Listening Now (adds to Currently Listening on your Home Hub)"
+                        : "Start Reading Now (adds to Currently Reading on your Home Hub)";
+                } else {
+                    startWrapper.classList.add("d-none");
+                    startReadCheckbox.checked = false;
+                }
+
+                lookupTitleLink.classList.toggle("d-none", category === "Puzzles");
+                updateCoverPreview();
+            }
+
+            function updateCoverPreview() {
+                const url = thumbnailUrlInput.value.trim();
+                const fallback = defaultCoverByCategory[chosenCategory] || "/images/default-book.png";
+                coverPreviewImg.src = url || fallback;
+                coverPreviewImg.onerror = function () {
+                    this.onerror = null;
+                    this.src = fallback;
+                };
+            }
+
+            thumbnailUrlInput.addEventListener("input", updateCoverPreview);
+
+            document.getElementById("closeLookupResults").addEventListener("click", function () {
+                lookupResultsContainer.classList.add("d-none");
+            });
+
+            lookupTitleLink.addEventListener("click", async function (e) {
+                e.preventDefault();
+                const query = titleInput.value.trim();
+                if (!query) {
+                    lookupStatus.textContent = "Type a title first, then press Enter or click Look Up Title.";
+                    titleInput.focus();
+                    return;
+                }
+
+                // Route Audiobook lookups under Audio to Open Library ("Books")
+                const apiCategory = chosenFormat.toLowerCase() === "audiobook" ? "Books" : chosenCategory;
+
+                lookupStatus.textContent = "Searching metadata...";
+                lookupResultsContainer.classList.add("d-none");
+                lookupResultsList.innerHTML = "";
+
+                try {
+                    const response = await fetch(`/Media/LookupMetadata?category=${encodeURIComponent(apiCategory)}&query=${encodeURIComponent(query)}`);
+                    const data = await response.json();
+
+                    if (data.error) {
+                        lookupStatus.textContent = data.error;
+                        return;
+                    }
+
+                    if (!Array.isArray(data) || data.length === 0) {
+                        lookupStatus.textContent = "No matching titles found. You can fill out the fields manually.";
+                        return;
+                    }
+
+                    lookupStatus.textContent = `Found ${data.length} match${data.length === 1 ? "" : "es"}. Click one below to populate the form:`;
+
+                    data.forEach(item => {
+                        const rowBtn = document.createElement("button");
+                        rowBtn.type = "button";
+                        rowBtn.className = "btn btn-outline-secondary text-start d-flex align-items-center gap-3 p-2";
+
+                        if (item.thumbnailUrl) {
+                            const thumb = document.createElement("img");
+                            thumb.src = item.thumbnailUrl;
+                            thumb.alt = item.title || "";
+                            thumb.style.width = "38px";
+                            thumb.style.height = "54px";
+                            thumb.style.objectFit = "cover";
+                            thumb.className = "rounded";
+                            rowBtn.appendChild(thumb);
+                        }
+
+                        const textWrap = document.createElement("div");
+                        const titleDiv = document.createElement("div");
+                        titleDiv.className = "fw-semibold";
+                        titleDiv.textContent = item.title || "";
+
+                        const subDiv = document.createElement("div");
+                        subDiv.className = "small text-muted";
+                        subDiv.textContent = item.subtitle || "";
+
+                        textWrap.appendChild(titleDiv);
+                        textWrap.appendChild(subDiv);
+                        rowBtn.appendChild(textWrap);
+
+                        rowBtn.addEventListener("click", () => applyLookupResult(item));
+                        lookupResultsList.appendChild(rowBtn);
+                    });
+
+                    lookupResultsContainer.classList.remove("d-none");
+                } catch (err) {
+                    lookupStatus.textContent = "Could not reach the metadata lookup service. You can still enter details manually.";
+                }
+            });
+
+            function applyLookupResult(item) {
+                if (item.title) titleInput.value = item.title;
+                if (item.releaseYear) document.getElementById("ReleaseYearInput").value = item.releaseYear;
+                if (item.genre) document.getElementById("GenreInput").value = item.genre;
+                if (item.synopsis) document.getElementById("SynopsisInput").value = item.synopsis;
+                if (item.thumbnailUrl) {
+                    thumbnailUrlInput.value = item.thumbnailUrl;
+                    updateCoverPreview();
+                }
+
+                if (item.author) document.getElementById("AuthorInput").value = item.author;
+                if (item.isbn) document.getElementById("IsbnInput").value = item.isbn;
+                if (item.pageCount && document.getElementById("PageCountInput")) {
+                    document.getElementById("PageCountInput").value = item.pageCount;
+                }
+
+                if (item.director) document.getElementById("DirectorInput").value = item.director;
+                if (item.castMembers) document.getElementById("CastMembersInput").value = item.castMembers;
+                if (item.contentRating) document.getElementById("ContentRatingInput").value = item.contentRating;
+                if (item.runtimeMinutes) document.getElementById("RuntimeMinutesInput").value = item.runtimeMinutes;
+
+                if (item.artist) document.getElementById("ArtistInput").value = item.artist;
+                if (item.recordLabel) document.getElementById("RecordLabelInput").value = item.recordLabel;
+                if (item.trackCount) document.getElementById("TrackCountInput").value = item.trackCount;
+
+                if (item.developer) document.getElementById("DeveloperInput").value = item.developer;
+                if (item.esrbRating) document.getElementById("EsrbRatingInput").value = item.esrbRating;
+
+                if (item.boardGamePublisher) document.getElementById("BoardGamePublisherInput").value = item.boardGamePublisher;
+                if (item.playerCount) document.getElementById("PlayerCountInput").value = item.playerCount;
+                if (item.playTimeMinutes) document.getElementById("PlayTimeMinutesInput").value = item.playTimeMinutes;
+
+                lookupResultsContainer.classList.add("d-none");
+                lookupStatus.textContent = "Fields populated from metadata lookup. Review and save when ready.";
+            }
+
+            if (chosenCategory && chosenFormat) {
+                configureFormForSelection(chosenCategory, chosenFormat);
+            }
+        })();
+    </script>
+}

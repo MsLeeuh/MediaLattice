@@ -1,0 +1,169 @@
+/* ============================================================================
+   File: wwwroot/css/site.css
+   Project: MediaLattice
+   Description: Adaptive dark/light theme variables, Plus Jakarta Sans typography,
+                card aspect ratios, A-Z filter bar styling, and status badges.
+   ============================================================================ */
+
+:root,
+[data-bs-theme="light"] {
+    --lattice-navy: #1b2a4a;
+    --lattice-slate: #2c4268;
+    --lattice-teal: #1f8a8c;
+    --lattice-teal-hover: #176d6f;
+    --lattice-heading: #1b2a4a;
+    --lattice-surface: #ffffff;
+    --lattice-surface-alt: #f4f6f9;
+    --lattice-border: rgba(0, 0, 0, 0.1);
+}
+
+[data-bs-theme="dark"] {
+    --lattice-navy: #0f172a;
+    --lattice-slate: #1e293b;
+    --lattice-teal: #2dd4bf;
+    --lattice-teal-hover: #14b8a6;
+    --lattice-heading: #5eead4;
+    --lattice-surface: #182234;
+    --lattice-surface-alt: #0f172a;
+    --lattice-border: rgba(148, 163, 184, 0.18);
+    --bs-body-bg: #0f172a;
+    --bs-body-color: #e2e8f0;
+    --bs-card-bg: #182234;
+    --bs-border-color: rgba(148, 163, 184, 0.18);
+}
+
+html,
+body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    background-color: var(--lattice-surface-alt);
+}
+
+h1, h2, h3, h4, h5, h6,
+.card-header {
+    font-weight: 700;
+    letter-spacing: -0.015em;
+}
+
+.lattice-heading {
+    color: var(--lattice-heading) !important;
+}
+
+.lattice-surface-box {
+    background-color: var(--lattice-surface);
+    border: 1px solid var(--lattice-border) !important;
+}
+
+.card {
+    background-color: var(--lattice-surface);
+    border: 1px solid var(--lattice-border) !important;
+}
+
+.card-header {
+    background-color: rgba(255, 255, 255, 0.03) !important;
+    border-bottom: 1px solid var(--lattice-border) !important;
+    color: var(--lattice-heading) !important;
+}
+
+.lattice-navbar {
+    background: linear-gradient(135deg, #0b1324 0%, #16263e 100%);
+    border-bottom: 1px solid rgba(94, 234, 212, 0.2);
+}
+
+.lattice-footer {
+    background-color: var(--lattice-surface);
+    border-top-color: var(--lattice-border) !important;
+}
+
+.lattice-brand-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    background-color: #1f8a8c;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.85rem;
+    letter-spacing: 0.5px;
+}
+
+.btn-lattice-primary {
+    background-color: #1e3a5f;
+    border-color: #1e3a5f;
+    color: #ffffff;
+}
+
+    .btn-lattice-primary:hover {
+        background-color: #294d7d;
+        border-color: #294d7d;
+        color: #ffffff;
+    }
+
+.btn-lattice-accent {
+    background-color: #1f8a8c;
+    border-color: #1f8a8c;
+    color: #ffffff;
+}
+
+    .btn-lattice-accent:hover {
+        background-color: #176d6f;
+        border-color: #176d6f;
+        color: #ffffff;
+    }
+
+/* Uniform 2:3 cover art thumbnail framing on media cards */
+.media-cover-wrapper {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    background-color: #1e293b;
+    overflow: hidden;
+    border-bottom: 1px solid var(--lattice-border);
+}
+
+.media-cover-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.2s ease;
+}
+
+.media-card:hover .media-cover-img {
+    transform: scale(1.03);
+}
+
+.media-card {
+    transition: box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+    .media-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 0.5rem 1.2rem rgba(0, 0, 0, 0.35) !important;
+    }
+
+/* Status ribbon overlay on top-right of card artwork */
+.media-status-badge {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    font-size: 0.72rem;
+    padding: 0.32rem 0.55rem;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* A-Z Filter Bar */
+.az-bar .btn {
+    min-width: 34px;
+    padding: 0.25rem 0.45rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+/* Home Hub Summary Table */
+.summary-table th {
+    background-color: #16263e !important;
+    color: #5eead4 !important;
+    font-weight: 700;
+}

@@ -1,0 +1,160 @@
+@* ============================================================================
+   File: Views/Media/About.cshtml
+   Project: MediaLattice (Personal Media Library Management Web Application)
+   Description: Informational About page detailing the course project scope,
+                ASP.NET Core 10.0 MVC architecture, external metadata APIs,
+                the broader Lattice software ecosystem, the developer's
+                personal journey into technology and software engineering, and
+                unboxed foundational Scripture anchors (Ephesians 4:16 and
+                1 Corinthians 12:12, 18 NLT) in the open space below.
+   ============================================================================ *@
+@{
+    ViewData["Title"] = "About MediaLattice";
+}
+
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="p-4 rounded-3 lattice-surface-box shadow-sm">
+            <div class="mb-3 text-center">
+                <img src="~/images/medialattice-banner.png"
+                     alt="MediaLattice Banner"
+                     class="img-fluid rounded shadow-sm border w-100"
+                     style="max-height: 220px; object-fit: cover;" />
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+                <img src="~/images/medialattice-logo.png"
+                     alt="MediaLattice Logo"
+                     class="rounded shadow-sm border"
+                     style="max-height: 68px; width: auto; object-fit: contain;" />
+                <h1 class="h3 fw-bold mb-0 lattice-heading">About MediaLattice</h1>
+            </div>
+            <p class="text-muted mb-0">
+                A personal media library catalog, custody tracker, and reading/listening session manager
+                built as a Server-Side Web Development course project at University of Arkansas Grantham.
+            </p>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    @* Left Column: Project Architecture, Capabilities & Lattice Ecosystem *@
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header fw-bold py-3">
+                Project Overview &amp; Architecture
+            </div>
+            <div class="card-body">
+                <p>
+                    <strong>MediaLattice</strong> solves a practical everyday problem: keeping track of physical
+                    and digital media across multiple formats (Books, Movies &amp; TV, Audio, Video Games,
+                    Board Games, and Puzzles) without losing sight of who borrowed an item or when a book,
+                    audiobook, or game was started, paused, or completed.
+                </p>
+                <p>
+                    Developed in <strong>C# and ASP.NET Core 10.0 MVC</strong>, the application uses local JSON
+                    persistence (<code>App_Data/medialattice.json</code>) for portable, database-free storage,
+                    article-stripped alphabetical sorting (<code>SortTitle</code> / <code>SortLetter</code>),
+                    and live metadata auto-fill integrations with Open Library, OMDb, MusicBrainz, RAWG, and
+                    BoardGameGeek.
+                </p>
+                <p class="mb-0">
+                    MediaLattice handles personal media library tracking and management within the broader
+                    <strong>Lattice</strong> software suite, alongside upcoming companion platforms
+                    <em>GearLattice</em>, <em>TrackLattice</em>, <em>FleetLattice</em>, and
+                    <em>PropertyLattice</em>, all currently in development and coming soon.
+                </p>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-header fw-bold py-3">
+                Core Application Features
+            </div>
+            <div class="card-body">
+                <p class="mb-2">
+                    <strong>Six-Category Cataloging:</strong> Tracks format-specific details across Books &amp;
+                    Audiobooks, Movies &amp; TV, Audio, Video Games, Board Games, and Puzzles with automatic
+                    category-matched cover fallbacks.
+                </p>
+                <p class="mb-2">
+                    <strong>Active Session &amp; Custody Tracking:</strong> Logs active reading, listening, and
+                    gaming sessions with pause/resume support so interrupted titles never inflate active day
+                    counts, while restricting physical loans to eligible non-digital items.
+                </p>
+                <p class="mb-0">
+                    <strong>Multi-Layer Library Filtering:</strong> Combines category views, sub-format pills,
+                    an A-Z starting-letter bar (ignoring leading articles like <em>A</em>, <em>An</em>, and
+                    <em>The</em>), and keyword search across titles, creators, series, and shelf locations.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    @* Right Column: Developer Biography with Responsive Inline Headshot *@
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header fw-bold py-3">
+                About the Developer
+            </div>
+            <div class="card-body clearfix">
+                @* On desktop (md+), floats inline to the right of the bio text; on mobile, drops below the text *@
+                <div class="d-none d-md-block float-md-end ms-md-3 mb-2 text-center" style="width: 155px;">
+                    <img src="~/images/developer-headshot.jpg"
+                         alt="Leah Wansley"
+                         class="img-fluid rounded shadow-sm border" />
+                </div>
+
+                <p>
+                    My fascination with technology began around 1995 when my grade school received its first
+                    Windows-based computers, followed quickly in 1996 when my grandparents brought home our
+                    family's first personal computer. By 2003, after receiving a hand-me-down custom desktop,
+                    I got my first hands-on lesson in hardware troubleshooting by diagnosing and replacing a
+                    burnt-out CPU that had been assembled without a heatsink.
+                </p>
+                <p>
+                    That curiosity led me to start a Computer Information Technology degree at Indiana Wesleyan
+                    University right around the time I met my late husband, James (Nick), shortly before his
+                    deployment to Afghanistan in 2008. While he was deployed, I taught myself HTML and CSS from
+                    scratch and built custom MySpace layouts as a side income. Nick and I married after his
+                    return home in 2009 and welcomed our daughter in 2014, before tragically losing him to a
+                    drunk driver in 2016.
+                </p>
+                <p>
+                    Over the years that followed, I explored a couple of different degree paths before coming
+                    full circle back to where my passion started: the technology field. I earned my Google IT
+                    Support Professional Certification through Coursera, stepped into my first IT Tech Support
+                    role at my alma mater community college (CACC), and now work in local county government IT
+                    while completing my Bachelor of Science in Computer Science at University of Arkansas
+                    Grantham.
+                </p>
+                <p class="mb-0">
+                    MediaLattice brings together everything I enjoy most about building software: solving real
+                    organizational problems cleanly, owning the architecture from data model to user interface,
+                    and crafting tools built for everyday use.
+                </p>
+
+                @* Mobile-only placement at the bottom of the bio text *@
+                <div class="d-block d-md-none mt-3 text-center">
+                    <img src="~/images/developer-headshot.jpg"
+                         alt="Leah Wansley"
+                         class="img-fluid rounded shadow-sm border"
+                         style="max-width: 175px;" />
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ============================================================================
+   Foundational Scripture Vision (Open, Unboxed Space Below Main Cards)
+   ============================================================================ *@
+<div class="mt-4 pt-2 pb-2 px-1 text-center">
+    <p class="small fst-italic text-muted mb-2 mx-auto" style="max-width: 820px;">
+        &ldquo;He makes the whole body fit together perfectly. As each part does its own special work, it helps the other parts grow, so that the whole body is healthy and growing full of love.&rdquo;
+        <span class="fst-normal fw-semibold lattice-heading">&mdash; Ephesians 4:16 (NLT)</span>
+    </p>
+    <p class="small fst-italic text-muted mb-0 mx-auto" style="max-width: 820px;">
+        &ldquo;The human body has many parts but the many parts make up one whole body of Christ. ... But our bodies have many parts, and God has put each part just where He wants it.&rdquo;
+        <span class="fst-normal fw-semibold lattice-heading">&mdash; 1 Corinthians 12:12, 18 (NLT)</span>
+    </p>
+</div>

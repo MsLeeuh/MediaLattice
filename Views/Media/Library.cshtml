@@ -1,0 +1,1138 @@
+@* ============================================================================
+   File: Views/Media/Library.cshtml
+   Project: MediaLattice (Personal Media Library Management Web Application)
+   Description: Filtered category catalog view supporting A-Z letter bar
+                filtering (via SortLetter), sub-format/platform filter pills,
+                multi-field keyword search, one-click favorite star toggles,
+                color-coded status highlight borders (blue for Loaned Out, red
+                for Lost or Misplaced), and an interactive More Info modal with
+                Now Playing / Reading / Listening session controls, inline
+                editing, and deletion.
+   ============================================================================ *@
+@model List<MediaLattice.Models.MediaItem>
+@{
+    string selectedCategory = ViewBag.SelectedCategory as string ?? "All Media";
+    string? selectedFormat = ViewBag.SelectedFormat as string;
+    string selectedLetter = ViewBag.SelectedLetter as string ?? "All";
+    string? searchQuery = ViewBag.SearchQuery as string;
+    var availableFormats = ViewBag.AvailableFormats as List<string> ?? new List<string>();
+    var activeLetters = ViewBag.ActiveLetters as HashSet<string> ?? new HashSet<string>();
+
+    bool isAllMedia = selectedCategory.Equals("All Media", StringComparison.OrdinalIgnoreCase);
+    string? routeCategory = isAllMedia ? null : selectedCategory;
+    string returnUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+
+    ViewData["Title"] = isAllMedia ? "All Media Library" : $"{selectedCategory} Library";
+
+    string[] alphabet = new[]
+    {
+        "All", "#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+        "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"
+    };
+}
+
+@* Anti-forgery token for one-click AJAX favorite star toggles *@
+<form id="ajaxAntiForgeryForm" class="d-none">
+    @Html.AntiForgeryToken()
+</form>
+
+@* ============================================================================
+   1. Header Bar & Quick Add Button
+   ============================================================================ *@
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div>
+        <h1 class="h3 fw-bold mb-1 lattice-heading">@ViewData["Title"]</h1>
+        <p class="text-muted small mb-0">
+            Showing <strong>@Model.Count</strong> item@(Model.Count == 1 ? "" : "s")
+            @if (!string.IsNullOrWhiteSpace(selectedFormat))
+            {
+                <span>in <strong>@selectedFormat</strong></span>
+            }
+            @if (!selectedLetter.Equals("All", StringComparison.OrdinalIgnoreCase))
+            {
+                <span>starting with <strong>@selectedLetter</strong></span>
+            }
+            @if (!string.IsNullOrWhiteSpace(searchQuery))
+            {
+                <span>matching "<strong>@searchQuery</strong>"</span>
+            }
+        </p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        @if (!isAllMedia)
+        {
+            <a asp-controller="Media" asp-action="Library" class="btn btn-sm btn-outline-secondary">
+                View All Categories
+            </a>
+        }
+        <a asp-controller="Media" asp-action="Add" asp-route-category="@routeCategory" class="btn btn-sm btn-lattice-accent fw-semibold px-3">
+            + Add @(isAllMedia ? "Media" : selectedCategory)
+        </a>
+    </div>
+</div>
+
+@* ============================================================================
+   2. Search Box, Sub-Format Filter Pills & A-Z Filter Bar
+   ============================================================================ *@
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body p-3 p-md-4">
+        <form asp-controller="Media" asp-action="Library" method="get" class="row g-2 align-items-center mb-3">
+            @if (!isAllMedia)
+            {
+                <input type="hidden" name="category" value="@selectedCategory" />
+            }
+            @if (!string.IsNullOrWhiteSpace(selectedFormat))
+            {
+                <input type="hidden" name="format" value="@selectedFormat" />
+            }
+            @if (!selectedLetter.Equals("All", StringComparison.OrdinalIgnoreCase))
+            {
+                <input type="hidden" name="letter" value="@selectedLetter" />
+            }
+
+            <div class="col-md-9">
+                <input type="text"
+                       name="search"
+                       value="@searchQuery"
+                       class="form-control"
+                       placeholder="Search by title, author, director, artist, developer, publisher, series, genre, shelf, or notes..." />
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-lattice-accent fw-semibold flex-grow-1">Search</button>
+                @if (!string.IsNullOrWhiteSpace(searchQuery) ||
+                     !string.IsNullOrWhiteSpace(selectedFormat) ||
+                     !selectedLetter.Equals("All", StringComparison.OrdinalIgnoreCase))
+                {
+                    <a asp-controller="Media"
+                       asp-action="Library"
+                       asp-route-category="@routeCategory"
+                       class="btn btn-outline-secondary">
+                        Reset
+                    </a>
+                }
+            </div>
+        </form>
+
+        @if (availableFormats.Count > 0)
+        {
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3 pb-3 border-bottom">
+                <span class="small fw-semibold text-muted me-1">Format:</span>
+                <a asp-controller="Media"
+                   asp-action="Library"
+                   asp-route-category="@routeCategory"
+                   asp-route-letter="@(selectedLetter == "All" ? null : selectedLetter)"
+                   asp-route-search="@searchQuery"
+                   class="btn btn-sm @(string.IsNullOrWhiteSpace(selectedFormat) ? "btn-lattice-accent fw-semibold" : "btn-outline-secondary")">
+                    All Formats
+                </a>
+                @foreach (var fmt in availableFormats)
+                {
+                    bool isActiveFmt = string.Equals(selectedFormat, fmt, StringComparison.OrdinalIgnoreCase);
+                    <a asp-controller="Media"
+                       asp-action="Library"
+                       asp-route-category="@routeCategory"
+                       asp-route-format="@fmt"
+                       asp-route-letter="@(selectedLetter == "All" ? null : selectedLetter)"
+                       asp-route-search="@searchQuery"
+                       class="btn btn-sm @(isActiveFmt ? "btn-lattice-accent fw-semibold" : "btn-outline-secondary")">
+                        @fmt
+                    </a>
+                }
+            </div>
+        }
+
+        <div class="d-flex flex-wrap align-items-center gap-1 az-bar">
+            <span class="small fw-semibold text-muted me-2">Browse A-Z:</span>
+            @foreach (var ltr in alphabet)
+            {
+                bool isCurrent = selectedLetter.Equals(ltr, StringComparison.OrdinalIgnoreCase);
+                bool hasItems = ltr == "All" || activeLetters.Contains(ltr);
+                string? routeLtr = ltr == "All" ? null : ltr;
+
+                if (hasItems || isCurrent)
+                {
+                    <a asp-controller="Media"
+                       asp-action="Library"
+                       asp-route-category="@routeCategory"
+                       asp-route-format="@selectedFormat"
+                       asp-route-letter="@routeLtr"
+                       asp-route-search="@searchQuery"
+                       class="btn btn-sm @(isCurrent ? "btn-lattice-accent fw-bold" : "btn-outline-secondary")">
+                        @ltr
+                    </a>
+                }
+                else
+                {
+                    <span class="btn btn-sm btn-outline-secondary disabled opacity-25">@ltr</span>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@* ============================================================================
+   3. Empty State or Responsive Media Card Grid
+   ============================================================================ *@
+@if (Model.Count == 0)
+{
+    <div class="card border-0 shadow-sm">
+        <div class="card-body text-center py-5">
+            <h2 class="h5 fw-bold lattice-heading mb-2">No matching items found</h2>
+            <p class="text-muted mb-4">
+                Nothing in your @(isAllMedia ? "library" : $"{selectedCategory} catalog") matched the current filters.
+            </p>
+            <div class="d-flex justify-content-center gap-2">
+                <a asp-controller="Media"
+                   asp-action="Library"
+                   asp-route-category="@routeCategory"
+                   class="btn btn-outline-secondary">
+                    Clear Filters
+                </a>
+                <a asp-controller="Media"
+                   asp-action="Add"
+                   asp-route-category="@routeCategory"
+                   class="btn btn-lattice-accent fw-semibold">
+                    + Add New Item
+                </a>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-5 g-3 g-md-4">
+        @foreach (var item in Model)
+        {
+            bool isLoaned = item.Status == "Loaned Out";
+            bool isLost = item.Status == "Lost or Misplaced";
+            bool isActiveSession = item.Status == "Currently Reading" ||
+                                   item.Status == "Currently Listening" ||
+                                   item.Status == "Now Playing";
+
+            string borderStyle = isLost
+                ? "border: 2px solid #dc3545 !important; box-shadow: 0 0 0.75rem rgba(220, 53, 69, 0.35);"
+                : (isLoaned
+                    ? "border: 2px solid #0dcaf0 !important; box-shadow: 0 0 0.75rem rgba(13, 202, 240, 0.3);"
+                    : "");
+
+            string creatorLine = item.Category switch
+            {
+                "Books" => item.Author ?? "",
+                "Movies & TV" => item.Director ?? "",
+                "Audio" => !string.IsNullOrWhiteSpace(item.Artist) ? item.Artist! : (item.Author ?? ""),
+                "Video Games" => item.Developer ?? "",
+                "Board Games" => item.BoardGamePublisher ?? "",
+                "Puzzles" => item.PuzzleBrand ?? "",
+                _ => ""
+            };
+
+            string formatLabel = item.Category == "Video Games" && !string.IsNullOrWhiteSpace(item.Platform)
+                ? $"{item.SubFormat} • {item.Platform}"
+                : item.SubFormat;
+
+            string fallbackCover = item.Category switch
+            {
+                "Books" => "/images/default-book.png",
+                "Movies & TV" => "/images/default-movie.png",
+                "Audio" => "/images/default-audio.png",
+                "Video Games" => "/images/default-videogame.png",
+                "Board Games" => "/images/default-boardgame.png",
+                "Puzzles" => "/images/default-puzzle.png",
+                _ => "/images/default-book.png"
+            };
+
+            string activeStartIso = item.ActiveSession?.StartedOn.ToString("yyyy-MM-dd") ?? DateTime.Today.ToString("yyyy-MM-dd");
+            string activeStartDisplay = item.ActiveSession?.StartedOn.ToString("MMM d, yyyy") ?? "";
+
+            <div class="col">
+                <div class="card h-100 shadow-sm media-card" style="@borderStyle">
+                    <div class="media-cover-wrapper">
+                        <img src="@item.EffectiveThumbnailUrl"
+                             alt="@item.Title"
+                             class="media-cover-img"
+                             onerror="this.onerror=null;this.src='@fallbackCover';" />
+
+                        @* One-Click Favorite Star Button (Top-Left of Cover) *@
+                        <button type="button"
+                                class="btn btn-sm position-absolute top-0 start-0 m-2 p-1 rounded-circle favorite-star-btn"
+                                data-id="@item.Id"
+                                data-favorite="@item.IsFavorite.ToString().ToLowerInvariant()"
+                                title="@(item.IsFavorite ? "Remove from Favorites" : "Add to Favorites")"
+                                style="background-color: rgba(15, 23, 42, 0.75); border: 1px solid rgba(255,255,255,0.2); width: 30px; height: 30px; line-height: 1; color: @(item.IsFavorite ? "#facc15" : "#94a3b8");">
+                            @(item.IsFavorite ? "★" : "☆")
+                        </button>
+
+                        @if (isLost)
+                        {
+                            <span class="badge bg-danger text-white media-status-badge">Lost / Misplaced</span>
+                        }
+                        else if (isLoaned)
+                        {
+                            <span class="badge bg-info text-dark media-status-badge">Loaned Out</span>
+                        }
+                        else if (isActiveSession)
+                        {
+                            <span class="badge bg-success text-white media-status-badge">@item.Status</span>
+                        }
+                        else if (item.IsCompleted)
+                        {
+                            <span class="badge bg-secondary text-white media-status-badge">Completed</span>
+                        }
+                    </div>
+
+                    <div class="card-body d-flex flex-column p-3">
+                        <div class="small text-muted mb-1">@formatLabel</div>
+                        <h2 class="h6 fw-bold mb-1 text-truncate" title="@item.Title">@item.Title</h2>
+
+                        @if (!string.IsNullOrWhiteSpace(creatorLine))
+                        {
+                            <div class="small text-muted text-truncate mb-1" title="@creatorLine">@creatorLine</div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(item.SeriesName))
+                        {
+                            <div class="small text-info text-truncate mb-1">
+                                @item.SeriesName@(!string.IsNullOrWhiteSpace(item.SeriesNumber) ? $" #{item.SeriesNumber}" : "")
+                            </div>
+                        }
+
+                        @if (isLoaned && !string.IsNullOrWhiteSpace(item.LoanedTo))
+                        {
+                            <div class="small text-info fw-semibold mt-1">
+                                To @item.LoanedTo@(item.LoanDate.HasValue ? $" ({item.LoanDate.Value:M/d/yy})" : "")
+                            </div>
+                        }
+                        else if (isLost && item.LostDate.HasValue)
+                        {
+                            <div class="small text-danger fw-semibold mt-1">
+                                Lost since @item.LostDate.Value.ToString("M/d/yy")
+                            </div>
+                        }
+
+                        <div class="mt-auto pt-2">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary w-100 fw-semibold more-info-btn"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#mediaInfoModal"
+                                    data-id="@item.Id"
+                                    data-title="@item.Title"
+                                    data-category="@item.Category"
+                                    data-subformat="@item.SubFormat"
+                                    data-genre="@(item.Genre ?? "")"
+                                    data-releaseyear="@(item.ReleaseYear?.ToString() ?? "")"
+                                    data-purchasedate="@(item.PurchaseDate?.ToString("yyyy-MM-dd") ?? "")"
+                                    data-purchasedisplay="@(item.PurchaseDate?.ToString("MMM d, yyyy") ?? "")"
+                                    data-thumbnail="@item.EffectiveThumbnailUrl"
+                                    data-rawthumbnail="@(item.ThumbnailUrl ?? "")"
+                                    data-fallback="@fallbackCover"
+                                    data-synopsis="@(item.Synopsis ?? "")"
+                                    data-editionnotes="@(item.EditionNotes ?? "")"
+                                    data-shelflocation="@(item.ShelfLocation ?? "")"
+                                    data-condition="@(item.Condition ?? "")"
+                                    data-isfavorite="@item.IsFavorite.ToString().ToLowerInvariant()"
+                                    data-status="@item.Status"
+                                    data-isdigital="@item.IsDigital.ToString().ToLowerInvariant()"
+                                    data-supportsprogress="@item.SupportsProgressTracking.ToString().ToLowerInvariant()"
+                                    data-iscompleted="@item.IsCompleted.ToString().ToLowerInvariant()"
+                                    data-totalactivedays="@item.TotalActiveDays"
+                                    data-hasactivesession="@(item.ActiveSession != null ? "true" : "false")"
+                                    data-sessionstart="@activeStartIso"
+                                    data-sessionstartdisplay="@activeStartDisplay"
+                                    data-loanedto="@(item.LoanedTo ?? "")"
+                                    data-loandate="@(item.LoanDate?.ToString("MMM d, yyyy") ?? "")"
+                                    data-daysloaned="@item.DaysLoanedOut"
+                                    data-lostdate="@(item.LostDate?.ToString("MMM d, yyyy") ?? "")"
+                                    data-dayslost="@item.DaysLost"
+                                    data-author="@(item.Author ?? "")"
+                                    data-narrator="@(item.Narrator ?? "")"
+                                    data-isbn="@(item.Isbn ?? "")"
+                                    data-pagecount="@(item.PageCount?.ToString() ?? "")"
+                                    data-seriesname="@(item.SeriesName ?? "")"
+                                    data-seriesnumber="@(item.SeriesNumber ?? "")"
+                                    data-seriestotal="@(item.SeriesTotal?.ToString() ?? "")"
+                                    data-director="@(item.Director ?? "")"
+                                    data-castmembers="@(item.CastMembers ?? "")"
+                                    data-contentrating="@(item.ContentRating ?? "")"
+                                    data-runtimeminutes="@(item.RuntimeMinutes?.ToString() ?? "")"
+                                    data-artist="@(item.Artist ?? "")"
+                                    data-recordlabel="@(item.RecordLabel ?? "")"
+                                    data-trackcount="@(item.TrackCount?.ToString() ?? "")"
+                                    data-platform="@(item.Platform ?? "")"
+                                    data-developer="@(item.Developer ?? "")"
+                                    data-esrbrating="@(item.EsrbRating ?? "")"
+                                    data-boardgamepublisher="@(item.BoardGamePublisher ?? "")"
+                                    data-playercount="@(item.PlayerCount ?? "")"
+                                    data-playtimeminutes="@(item.PlayTimeMinutes ?? "")"
+                                    data-puzzlebrand="@(item.PuzzleBrand ?? "")"
+                                    data-piececount="@(item.PieceCount?.ToString() ?? "")"
+                                    data-dimensions="@(item.Dimensions ?? "")">
+                                More Info
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@* ============================================================================
+   4. Shared More Info / Top Action Banner / Inline Edit / Delete Modal
+   ============================================================================ *@
+<div class="modal fade" id="mediaInfoModal" tabindex="-1" aria-labelledby="mediaInfoModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content lattice-surface-box">
+            <div class="modal-header border-bottom-0 pb-2">
+                <div>
+                    <span class="badge bg-info text-dark mb-1" id="modalCategoryBadge"></span>
+                    <h2 class="modal-title h5 fw-bold lattice-heading mb-0" id="mediaInfoModalLabel">Item Details</h2>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div id="modalTopBanner" class="px-4 py-2 border-top border-bottom d-flex flex-wrap justify-content-between align-items-start gap-3" style="background-color: rgba(15, 23, 42, 0.45);">
+                <div class="d-flex flex-column gap-2">
+                    @* Toggle 1: Favorite *@
+                    <div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="favoritePillSwitch" style="cursor: pointer; width: 2.4em; height: 1.25em;">
+                            <label class="form-check-label small fw-semibold ms-1" for="favoritePillSwitch" style="cursor: pointer;">
+                                Favorite ★
+                            </label>
+                        </div>
+                    </div>
+
+                    @* Toggle 2: Currently Reading / Listening / Now Playing *@
+                    <div id="readingToggleRow" class="d-none">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="readingPillSwitch" style="cursor: pointer; width: 2.4em; height: 1.25em;">
+                            <label class="form-check-label small fw-semibold ms-1" for="readingPillSwitch" id="readingPillLabel" style="cursor: pointer;">
+                                Currently Reading
+                            </label>
+                        </div>
+
+                        @* Start Session Date Picker (Shown when starting an inactive item) *@
+                        <div id="startReadingDateRow" class="d-flex flex-wrap align-items-center gap-2 mt-2 ps-1 d-none">
+                            <label for="startSessionDateInput" class="small text-muted mb-0">Started on:</label>
+                            <input type="date"
+                                   id="startSessionDateInput"
+                                   class="form-control form-control-sm"
+                                   style="width: auto;"
+                                   max="@DateTime.Today.ToString("yyyy-MM-dd")"
+                                   value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                            <button type="button" id="confirmStartReadingBtn" class="btn btn-sm btn-success py-0 px-2 small fw-semibold">Start</button>
+                            <button type="button" id="cancelStartReadingBtn" class="btn btn-sm btn-outline-secondary py-0 px-2 small">Cancel</button>
+                        </div>
+
+                        @* Edit Active Session Start Date *@
+                        <form asp-controller="Media"
+                              asp-action="UpdateSessionStart"
+                              method="post"
+                              id="editSessionStartForm"
+                              class="d-flex flex-wrap align-items-center gap-2 mt-2 ps-1 d-none">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" class="modal-item-id" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <label for="editSessionStartInput" class="small text-muted mb-0">Started on:</label>
+                            <input type="date"
+                                   name="sessionStartDate"
+                                   id="editSessionStartInput"
+                                   class="form-control form-control-sm"
+                                   style="width: auto;"
+                                   max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                            <button type="submit" class="btn btn-sm btn-outline-info py-0 px-2 small fw-semibold">Update Date</button>
+                        </form>
+
+                        <div id="stopReadingPrompt" class="d-flex flex-wrap align-items-center gap-2 mt-2 ps-1 d-none">
+                            <span class="small text-muted">End session:</span>
+                            <form asp-controller="Media" asp-action="UpdateCustody" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" class="modal-item-id" />
+                                <input type="hidden" name="actionType" value="PauseReading" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <button type="submit" class="btn btn-sm btn-outline-warning py-0 px-2 small fw-semibold">Pause</button>
+                            </form>
+                            <form asp-controller="Media" asp-action="UpdateCustody" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" class="modal-item-id" />
+                                <input type="hidden" name="actionType" value="FinishReading" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <button type="submit" class="btn btn-sm btn-lattice-accent py-0 px-2 small fw-semibold">Mark Finished</button>
+                            </form>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 small" id="cancelStopReadingBtn">Cancel</button>
+                        </div>
+                    </div>
+
+                    @* Toggle 3: Loaned Out (Physical items only) *@
+                    <div id="loanToggleRow" class="d-none">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="loanedPillSwitch" style="cursor: pointer; width: 2.4em; height: 1.25em;">
+                            <label class="form-check-label small fw-semibold ms-1" for="loanedPillSwitch" id="loanedPillLabel" style="cursor: pointer;">
+                                Sharing / Loaned Out
+                            </label>
+                        </div>
+
+                        <form asp-controller="Media" asp-action="UpdateCustody" method="post" id="loanOutSubForm" class="row g-2 align-items-center mt-1 pt-1 d-none">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" class="modal-item-id" />
+                            <input type="hidden" name="actionType" value="LoanOut" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <div class="col-auto">
+                                <input type="text" name="loanedTo" id="modalLoanedToInput" class="form-control form-control-sm" placeholder="Who has it?" required />
+                            </div>
+                            <div class="col-auto">
+                                <input type="date" name="loanDate" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                            </div>
+                            <div class="col-auto d-flex gap-1">
+                                <button type="submit" class="btn btn-sm btn-info text-dark fw-semibold">Save</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="cancelLoanOutBtn">Cancel</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                @* Right Side: Pencil (Edit) and Trashcan (Delete) Icon Buttons *@
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-info d-inline-flex align-items-center justify-content-center"
+                            id="enterEditModeBtn"
+                            title="Edit Details"
+                            aria-label="Edit Details"
+                            style="width: 34px; height: 34px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325" />
+                        </svg>
+                    </button>
+
+                    <form asp-controller="Media"
+                          asp-action="Delete"
+                          method="post"
+                          class="d-inline m-0"
+                          onsubmit="return confirm('Permanently delete this item from your library?');">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" class="modal-item-id" />
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button type="submit"
+                                class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center"
+                                title="Delete Item"
+                                aria-label="Delete Item"
+                                style="width: 34px; height: 34px;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                                <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                                <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                            </svg>
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            @* Hidden One-Click Forms triggered automatically by switches/checkbox *@
+            <form asp-controller="Media" asp-action="ToggleFavorite" method="post" id="autoToggleFavoriteForm" class="d-none">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" class="modal-item-id" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+            </form>
+            <form asp-controller="Media" asp-action="UpdateCustody" method="post" id="autoStartReadingForm" class="d-none">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" class="modal-item-id" />
+                <input type="hidden" name="actionType" value="StartReading" />
+                <input type="hidden" name="sessionStartDate" id="hiddenSessionStartDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+            </form>
+            <form asp-controller="Media" asp-action="UpdateCustody" method="post" id="autoReturnLoanForm" class="d-none">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" class="modal-item-id" />
+                <input type="hidden" name="actionType" value="ReturnLoan" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+            </form>
+            <form asp-controller="Media" asp-action="UpdateCustody" method="post" id="autoMarkLostForm" class="d-none">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" class="modal-item-id" />
+                <input type="hidden" name="actionType" value="MarkLost" />
+                <input type="hidden" name="lostDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+            </form>
+            <form asp-controller="Media" asp-action="UpdateCustody" method="post" id="autoFoundItemForm" class="d-none">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" class="modal-item-id" />
+                <input type="hidden" name="actionType" value="FoundItem" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+            </form>
+
+            <div class="modal-body p-4">
+                <div id="modalViewMode">
+                    <div class="row g-4">
+                        <div class="col-sm-4 text-center">
+                            <img id="modalCoverImg"
+                                 src="/images/default-book.png"
+                                 alt="Cover art"
+                                 class="img-fluid rounded shadow-sm border"
+                                 style="max-height: 290px; object-fit: cover;" />
+                        </div>
+
+                        <div class="col-sm-8">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                <span id="modalStatusBadge" class="badge bg-secondary">Available</span>
+                                <span id="modalCompletedBadge" class="badge bg-success d-none">Completed</span>
+                            </div>
+
+                            <div id="modalStatusDetail" class="small mb-3"></div>
+                            <div id="modalSpecsContainer" class="small"></div>
+
+                            <div id="modalSynopsisSection" class="mt-3 pt-3 border-top d-none">
+                                <div class="small fw-bold lattice-heading mb-1">Summary / Notes</div>
+                                <p id="modalSynopsisText" class="small text-muted mb-0" style="white-space: pre-line;"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="lostCheckboxRow" class="mt-4 pt-3 border-top d-none">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="lostStatusCheckbox" style="cursor: pointer;">
+                            <label class="form-check-label small fw-semibold text-danger" for="lostStatusCheckbox" style="cursor: pointer;">
+                                Lost or Misplaced
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                @* EDIT MODE *@
+                <div id="modalEditMode" class="d-none">
+                    <form asp-controller="Media" asp-action="Edit" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="Id" class="modal-item-id" />
+                        <input type="hidden" name="Category" id="editCategoryInput" />
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-8">
+                                <label class="form-label small fw-semibold">Title <span class="text-danger">*</span></label>
+                                <input type="text" name="Title" id="editTitleInput" class="form-control form-control-sm" required />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Format</label>
+                                <input type="text" name="SubFormat" id="editSubFormatInput" class="form-control form-control-sm" required />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3 edit-category-group" data-edit-group="Books">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Author</label>
+                                <input type="text" name="Author" id="editAuthorInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Narrator</label>
+                                <input type="text" name="Narrator" id="editNarratorInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">ISBN</label>
+                                <input type="text" name="Isbn" id="editIsbnInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Page Count</label>
+                                <input type="number" name="PageCount" id="editPageCountInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Series Name</label>
+                                <input type="text" name="SeriesName" id="editSeriesNameInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Book # in Series</label>
+                                <input type="text" name="SeriesNumber" id="editSeriesNumberInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Total Books in Series</label>
+                                <input type="number" name="SeriesTotal" id="editSeriesTotalInput" class="form-control form-control-sm" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3 edit-category-group d-none" data-edit-group="Movies & TV">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Director / Creator</label>
+                                <input type="text" name="Director" id="editDirectorInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Cast Members</label>
+                                <input type="text" name="CastMembers" id="editCastMembersInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Content Rating</label>
+                                <input type="text" name="ContentRating" id="editContentRatingInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Runtime (Minutes)</label>
+                                <input type="number" name="RuntimeMinutes" id="editRuntimeMinutesInput" class="form-control form-control-sm" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3 edit-category-group d-none" data-edit-group="Audio">
+                            <div class="col-md-5">
+                                <label class="form-label small fw-semibold">Artist / Band</label>
+                                <input type="text" name="Artist" id="editArtistInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Record Label</label>
+                                <input type="text" name="RecordLabel" id="editRecordLabelInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Track Count</label>
+                                <input type="number" name="TrackCount" id="editTrackCountInput" class="form-control form-control-sm" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3 edit-category-group d-none" data-edit-group="Video Games">
+                            <div class="col-md-5">
+                                <label class="form-label small fw-semibold">Developer / Publisher</label>
+                                <input type="text" name="Developer" id="editDeveloperInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Platform / Console</label>
+                                <input type="text" name="Platform" id="editPlatformInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">ESRB Rating</label>
+                                <input type="text" name="EsrbRating" id="editEsrbRatingInput" class="form-control form-control-sm" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3 edit-category-group d-none" data-edit-group="Board Games">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Designer / Publisher</label>
+                                <input type="text" name="BoardGamePublisher" id="editBoardGamePublisherInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Player Count</label>
+                                <input type="text" name="PlayerCount" id="editPlayerCountInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Play Time (Min)</label>
+                                <input type="text" name="PlayTimeMinutes" id="editPlayTimeMinutesInput" class="form-control form-control-sm" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3 edit-category-group d-none" data-edit-group="Puzzles">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Puzzle Brand</label>
+                                <input type="text" name="PuzzleBrand" id="editPuzzleBrandInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Piece Count</label>
+                                <input type="number" name="PieceCount" id="editPieceCountInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Dimensions</label>
+                                <input type="text" name="Dimensions" id="editDimensionsInput" class="form-control form-control-sm" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Release Year</label>
+                                <input type="number" name="ReleaseYear" id="editReleaseYearInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small fw-semibold">Genre / Theme</label>
+                                <input type="text" name="Genre" id="editGenreInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Acquired Date</label>
+                                <input type="date" name="PurchaseDate" id="editPurchaseDateInput" class="form-control form-control-sm" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3" id="editPhysicalRow">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Shelf / Room Location</label>
+                                <input type="text" name="ShelfLocation" id="editShelfLocationInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Condition</label>
+                                <select name="Condition" id="editConditionInput" class="form-select form-select-sm">
+                                    <option value="">-- Select Condition --</option>
+                                    <option value="Mint">Mint / Like New</option>
+                                    <option value="Good">Good</option>
+                                    <option value="Fair">Fair</option>
+                                    <option value="Well Loved">Well Loved</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Edition / Box Set Notes</label>
+                                <input type="text" name="EditionNotes" id="editEditionNotesInput" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Cover Art URL</label>
+                                <input type="text" name="ThumbnailUrl" id="editThumbnailUrlInput" class="form-control form-control-sm" />
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Summary / Notes</label>
+                            <textarea name="Synopsis" id="editSynopsisInput" class="form-control form-control-sm" rows="3"></textarea>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="cancelEditModeBtn">Cancel</button>
+                            <button type="submit" class="btn btn-sm btn-lattice-accent fw-semibold px-3">Save Changes</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const antiForgeryToken = document.querySelector('#ajaxAntiForgeryForm input[name="__RequestVerificationToken"]')?.value || "";
+
+            document.querySelectorAll(".favorite-star-btn").forEach(starBtn => {
+                starBtn.addEventListener("click", async function (e) {
+                    e.stopPropagation();
+                    const itemId = this.getAttribute("data-id");
+                    if (!itemId) return;
+
+                    try {
+                        const body = new URLSearchParams({ id: itemId });
+                        const resp = await fetch("/Media/ToggleFavorite", {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/x-www-form-urlencoded",
+                                "RequestVerificationToken": antiForgeryToken,
+                                "X-Requested-With": "XMLHttpRequest"
+                            },
+                            body: body.toString()
+                        });
+
+                        if (resp.ok) {
+                            const data = await resp.json();
+                            const isFav = !!data.isFavorite;
+                            this.setAttribute("data-favorite", isFav.toString());
+                            this.textContent = isFav ? "★" : "☆";
+                            this.style.color = isFav ? "#facc15" : "#94a3b8";
+                            this.title = isFav ? "Remove from Favorites" : "Add to Favorites";
+
+                            const card = this.closest(".media-card");
+                            const infoBtn = card?.querySelector(".more-info-btn");
+                            if (infoBtn) {
+                                infoBtn.dataset.isfavorite = isFav.toString();
+                            }
+                        }
+                    } catch (err) {
+                        console.error("Could not toggle favorite", err);
+                    }
+                });
+            });
+
+            const modalEl = document.getElementById("mediaInfoModal");
+            if (!modalEl) return;
+
+            const topBanner = document.getElementById("modalTopBanner");
+            const viewMode = document.getElementById("modalViewMode");
+            const editMode = document.getElementById("modalEditMode");
+
+            const favoritePillSwitch = document.getElementById("favoritePillSwitch");
+
+            const readingToggleRow = document.getElementById("readingToggleRow");
+            const readingPillSwitch = document.getElementById("readingPillSwitch");
+            const readingPillLabel = document.getElementById("readingPillLabel");
+            const startReadingDateRow = document.getElementById("startReadingDateRow");
+            const startSessionDateInput = document.getElementById("startSessionDateInput");
+            const editSessionStartForm = document.getElementById("editSessionStartForm");
+            const editSessionStartInput = document.getElementById("editSessionStartInput");
+            const stopReadingPrompt = document.getElementById("stopReadingPrompt");
+
+            const loanToggleRow = document.getElementById("loanToggleRow");
+            const loanedPillSwitch = document.getElementById("loanedPillSwitch");
+            const loanOutSubForm = document.getElementById("loanOutSubForm");
+
+            const lostCheckboxRow = document.getElementById("lostCheckboxRow");
+            const lostStatusCheckbox = document.getElementById("lostStatusCheckbox");
+
+            favoritePillSwitch.addEventListener("change", function () {
+                document.getElementById("autoToggleFavoriteForm").submit();
+            });
+
+            readingPillSwitch.addEventListener("change", function () {
+                if (this.checked) {
+                    stopReadingPrompt.classList.add("d-none");
+                    editSessionStartForm.classList.add("d-none");
+                    startReadingDateRow.classList.remove("d-none");
+                } else {
+                    startReadingDateRow.classList.add("d-none");
+                    stopReadingPrompt.classList.remove("d-none");
+                }
+            });
+
+            document.getElementById("confirmStartReadingBtn").addEventListener("click", function () {
+                const chosenDate = startSessionDateInput.value || new Date().toISOString().slice(0, 10);
+                document.getElementById("hiddenSessionStartDate").value = chosenDate;
+                document.getElementById("autoStartReadingForm").submit();
+            });
+
+            document.getElementById("cancelStartReadingBtn").addEventListener("click", function () {
+                readingPillSwitch.checked = false;
+                startReadingDateRow.classList.add("d-none");
+            });
+
+            document.getElementById("cancelStopReadingBtn").addEventListener("click", function () {
+                readingPillSwitch.checked = true;
+                stopReadingPrompt.classList.add("d-none");
+                if (modalEl.dataset.hasActiveSession === "true") {
+                    editSessionStartForm.classList.remove("d-none");
+                }
+            });
+
+            loanedPillSwitch.addEventListener("change", function () {
+                if (this.checked) {
+                    loanOutSubForm.classList.remove("d-none");
+                    document.getElementById("modalLoanedToInput").focus();
+                } else {
+                    document.getElementById("autoReturnLoanForm").submit();
+                }
+            });
+
+            document.getElementById("cancelLoanOutBtn").addEventListener("click", function () {
+                loanedPillSwitch.checked = false;
+                loanOutSubForm.classList.add("d-none");
+            });
+
+            lostStatusCheckbox.addEventListener("change", function () {
+                if (this.checked) {
+                    document.getElementById("autoMarkLostForm").submit();
+                } else {
+                    document.getElementById("autoFoundItemForm").submit();
+                }
+            });
+
+            document.getElementById("enterEditModeBtn").addEventListener("click", function () {
+                viewMode.classList.add("d-none");
+                topBanner.classList.add("d-none");
+                editMode.classList.remove("d-none");
+            });
+
+            document.getElementById("cancelEditModeBtn").addEventListener("click", function () {
+                editMode.classList.add("d-none");
+                topBanner.classList.remove("d-none");
+                viewMode.classList.remove("d-none");
+            });
+
+            function addSpecRow(container, label, value) {
+                if (!value) return;
+                const row = document.createElement("div");
+                row.className = "mb-1";
+                const strong = document.createElement("span");
+                strong.className = "fw-semibold text-muted me-1";
+                strong.textContent = label + ":";
+                const valSpan = document.createElement("span");
+                valSpan.textContent = value;
+                row.appendChild(strong);
+                row.appendChild(valSpan);
+                container.appendChild(row);
+            }
+
+            modalEl.addEventListener("show.bs.modal", function (event) {
+                const btn = event.relatedTarget;
+                if (!btn) return;
+
+                editMode.classList.add("d-none");
+                topBanner.classList.remove("d-none");
+                viewMode.classList.remove("d-none");
+                startReadingDateRow.classList.add("d-none");
+                stopReadingPrompt.classList.add("d-none");
+                loanOutSubForm.classList.add("d-none");
+
+                const d = btn.dataset;
+                modalEl.dataset.hasActiveSession = d.hasactivesession || "false";
+                document.querySelectorAll(".modal-item-id").forEach(el => el.value = d.id || "");
+
+                const badgeText = d.category === "Video Games" && d.platform
+                    ? `${d.category} • ${d.subformat} (${d.platform})`
+                    : `${d.category} • ${d.subformat}`;
+                document.getElementById("modalCategoryBadge").textContent = badgeText;
+                document.getElementById("mediaInfoModalLabel").textContent = d.title || "Item Details";
+
+                const coverImg = document.getElementById("modalCoverImg");
+                coverImg.src = d.thumbnail || d.fallback;
+                coverImg.onerror = function () {
+                    this.onerror = null;
+                    this.src = d.fallback;
+                };
+
+                const isDigital = d.isdigital === "true";
+                const supportsProgress = d.supportsprogress === "true";
+                const isAudiobook = (d.subformat || "").toLowerCase() === "audiobook";
+                const isVideoGame = d.category === "Video Games";
+
+                favoritePillSwitch.checked = (d.isfavorite === "true");
+
+                readingToggleRow.classList.toggle("d-none", !supportsProgress);
+                loanToggleRow.classList.toggle("d-none", isDigital);
+                lostCheckboxRow.classList.toggle("d-none", isDigital);
+
+                if (isVideoGame) {
+                    readingPillLabel.textContent = "Now Playing";
+                } else if (isAudiobook) {
+                    readingPillLabel.textContent = "Currently Listening";
+                } else {
+                    readingPillLabel.textContent = "Currently Reading";
+                }
+
+                const isCurrentlyActive = (
+                    d.status === "Currently Reading" ||
+                    d.status === "Currently Listening" ||
+                    d.status === "Now Playing"
+                );
+                readingPillSwitch.checked = isCurrentlyActive;
+                loanedPillSwitch.checked = (d.status === "Loaned Out");
+                lostStatusCheckbox.checked = (d.status === "Lost or Misplaced");
+
+                startSessionDateInput.value = d.purchasedate || new Date().toISOString().slice(0, 10);
+                editSessionStartInput.value = d.sessionstart || new Date().toISOString().slice(0, 10);
+                editSessionStartForm.classList.toggle("d-none", !(supportsProgress && isCurrentlyActive && d.hasactivesession === "true"));
+
+                readingPillSwitch.disabled = (d.status === "Loaned Out" || d.status === "Lost or Misplaced");
+                loanedPillSwitch.disabled = (
+                    isCurrentlyActive ||
+                    d.status === "Lost or Misplaced"
+                );
+                lostStatusCheckbox.disabled = (d.status === "Loaned Out");
+
+                const statusBadge = document.getElementById("modalStatusBadge");
+                const statusDetail = document.getElementById("modalStatusDetail");
+                const completedBadge = document.getElementById("modalCompletedBadge");
+
+                completedBadge.classList.toggle("d-none", d.iscompleted !== "true");
+                statusBadge.className = "badge";
+                statusDetail.textContent = "";
+
+                if (d.status === "Lost or Misplaced") {
+                    statusBadge.classList.add("bg-danger", "text-white");
+                    statusBadge.textContent = "Lost or Misplaced";
+                    statusDetail.className = "small text-danger fw-semibold mb-3";
+                    statusDetail.textContent = d.lostdate
+                        ? `Marked lost on ${d.lostdate} (${d.dayslost} day${d.dayslost === "1" ? "" : "s"}).`
+                        : "Currently marked Lost or Misplaced.";
+                } else if (d.status === "Loaned Out") {
+                    statusBadge.classList.add("bg-info", "text-dark");
+                    statusBadge.textContent = "Loaned Out";
+                    statusDetail.className = "small text-info fw-semibold mb-3";
+                    statusDetail.textContent = `Shared with ${d.loanedto}${d.loandate ? ` on ${d.loandate}` : ""} (${d.daysloaned} day${d.daysloaned === "1" ? "" : "s"}).`;
+                } else if (isCurrentlyActive) {
+                    statusBadge.classList.add("bg-success", "text-white");
+                    statusBadge.textContent = d.status;
+                    statusDetail.className = "small text-success fw-semibold mb-3";
+                    const startNote = d.sessionstartdisplay ? `Started ${d.sessionstartdisplay} • ` : "";
+                    statusDetail.textContent = `${startNote}${d.totalactivedays} total active day${d.totalactivedays === "1" ? "" : "s"}.`;
+                } else {
+                    statusBadge.classList.add("bg-secondary", "text-white");
+                    statusBadge.textContent = "Available";
+                    if (parseInt(d.totalactivedays || "0", 10) > 0) {
+                        statusDetail.className = "small text-muted mb-3";
+                        statusDetail.textContent = `Total active session time: ${d.totalactivedays} day${d.totalactivedays === "1" ? "" : "s"}.`;
+                    }
+                }
+
+                const specs = document.getElementById("modalSpecsContainer");
+                specs.innerHTML = "";
+
+                addSpecRow(specs, "Author", d.author);
+                addSpecRow(specs, "Narrator", d.narrator);
+                addSpecRow(specs, "Director / Creator", d.director);
+                addSpecRow(specs, "Cast", d.castmembers);
+                addSpecRow(specs, "Artist / Band", d.artist);
+                addSpecRow(specs, "Record Label", d.recordlabel);
+                addSpecRow(specs, "Developer / Publisher", d.developer);
+                addSpecRow(specs, "Platform / Console", d.platform);
+                addSpecRow(specs, "Designer / Publisher", d.boardgamepublisher);
+                addSpecRow(specs, "Players", d.playercount);
+                addSpecRow(specs, "Play Time", d.playtimeminutes ? `${d.playtimeminutes} min` : "");
+                addSpecRow(specs, "Puzzle Brand", d.puzzlebrand);
+                addSpecRow(specs, "Piece Count", d.piececount);
+                addSpecRow(specs, "Dimensions", d.dimensions);
+                addSpecRow(specs, "Release Year", d.releaseyear);
+                addSpecRow(specs, "Genre", d.genre);
+                addSpecRow(specs, "ISBN", d.isbn);
+                addSpecRow(specs, "Pages", d.pagecount);
+                if (d.seriesname) {
+                    const seriesLabel = d.seriesnumber
+                        ? (d.seriestotal ? `${d.seriesname} (Book ${d.seriesnumber} of ${d.seriestotal})` : `${d.seriesname} (#${d.seriesnumber})`)
+                        : d.seriesname;
+                    addSpecRow(specs, "Series", seriesLabel);
+                }
+                addSpecRow(specs, "Rating", d.contentrating || d.esrbrating);
+                addSpecRow(specs, "Runtime", d.runtimeminutes ? `${d.runtimeminutes} min` : "");
+                addSpecRow(specs, "Tracks", d.trackcount);
+                addSpecRow(specs, "Edition / Notes", d.editionnotes);
+                addSpecRow(specs, "Acquired", d.purchasedisplay);
+                if (!isDigital) {
+                    addSpecRow(specs, "Shelf Location", d.shelflocation);
+                    addSpecRow(specs, "Condition", d.condition);
+                }
+
+                const synSection = document.getElementById("modalSynopsisSection");
+                const synText = document.getElementById("modalSynopsisText");
+                if (d.synopsis) {
+                    synText.textContent = d.synopsis;
+                    synSection.classList.remove("d-none");
+                } else {
+                    synText.textContent = "";
+                    synSection.classList.add("d-none");
+                }
+
+                document.getElementById("editCategoryInput").value = d.category || "";
+                document.getElementById("editTitleInput").value = d.title || "";
+                document.getElementById("editSubFormatInput").value = d.subformat || "";
+                document.getElementById("editReleaseYearInput").value = d.releaseyear || "";
+                document.getElementById("editGenreInput").value = d.genre || "";
+                document.getElementById("editPurchaseDateInput").value = d.purchasedate || "";
+                document.getElementById("editShelfLocationInput").value = d.shelflocation || "";
+                document.getElementById("editConditionInput").value = d.condition || "";
+                document.getElementById("editEditionNotesInput").value = d.editionnotes || "";
+                document.getElementById("editThumbnailUrlInput").value = d.rawthumbnail || "";
+                document.getElementById("editSynopsisInput").value = d.synopsis || "";
+
+                document.getElementById("editAuthorInput").value = d.author || "";
+                document.getElementById("editNarratorInput").value = d.narrator || "";
+                document.getElementById("editIsbnInput").value = d.isbn || "";
+                document.getElementById("editPageCountInput").value = d.pagecount || "";
+                document.getElementById("editSeriesNameInput").value = d.seriesname || "";
+                document.getElementById("editSeriesNumberInput").value = d.seriesnumber || "";
+                document.getElementById("editSeriesTotalInput").value = d.seriestotal || "";
+
+                document.getElementById("editDirectorInput").value = d.director || "";
+                document.getElementById("editCastMembersInput").value = d.castmembers || "";
+                document.getElementById("editContentRatingInput").value = d.contentrating || "";
+                document.getElementById("editRuntimeMinutesInput").value = d.runtimeminutes || "";
+
+                document.getElementById("editArtistInput").value = d.artist || "";
+                document.getElementById("editRecordLabelInput").value = d.recordlabel || "";
+                document.getElementById("editTrackCountInput").value = d.trackcount || "";
+
+                document.getElementById("editDeveloperInput").value = d.developer || "";
+                document.getElementById("editPlatformInput").value = d.platform || "";
+                document.getElementById("editEsrbRatingInput").value = d.esrbrating || "";
+
+                document.getElementById("editBoardGamePublisherInput").value = d.boardgamepublisher || "";
+                document.getElementById("editPlayerCountInput").value = d.playercount || "";
+                document.getElementById("editPlayTimeMinutesInput").value = d.playtimeminutes || "";
+
+                document.getElementById("editPuzzleBrandInput").value = d.puzzlebrand || "";
+                document.getElementById("editPieceCountInput").value = d.piececount || "";
+                document.getElementById("editDimensionsInput").value = d.dimensions || "";
+
+                document.getElementById("editPhysicalRow").classList.toggle("d-none", isDigital);
+
+                document.querySelectorAll(".edit-category-group").forEach(grp => {
+                    const targetGroup = grp.getAttribute("data-edit-group");
+                    const showGroup = (targetGroup === d.category) || (targetGroup === "Books" && isAudiobook);
+                    grp.classList.toggle("d-none", !showGroup);
+                });
+            });
+        })();
+    </script>
+}

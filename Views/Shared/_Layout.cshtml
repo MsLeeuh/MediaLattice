@@ -1,0 +1,144 @@
+@* ============================================================================
+   File: Views/Shared/_Layout.cshtml
+   Project: MediaLattice (Personal Media Library Management Web Application)
+   Description: Master Razor layout with automatic system light/dark theme
+                detection, Plus Jakarta Sans typography, persistent navigation,
+                and global alert banner.
+   ============================================================================ *@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - MediaLattice</title>
+
+    @* Apply system color-scheme preference immediately before first paint *@
+    <script>
+            (function () {
+                const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                document.documentElement.setAttribute('data-bs-theme', prefersDark ? 'dark' : 'light');
+            })();
+    </script>
+
+    @* Punchy, humanist-geometric font family matching Microsoft Grandview *@
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="d-flex flex-column min-vh-100">
+    <header>
+        <nav class="navbar navbar-expand-lg navbar-dark lattice-navbar shadow-sm">
+            <div class="container">
+                <a class="navbar-brand fw-bold d-flex align-items-center gap-2" asp-controller="Media" asp-action="Index">
+                    <img src="~/images/medialattice-logo.png"
+                         alt="MediaLattice Logo"
+                         class="rounded shadow-sm"
+                         style="height: 32px; width: auto; object-fit: contain;" />
+                    <span>MediaLattice</span>
+                </a>
+
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
+                        aria-controls="mainNavbar" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="mainNavbar">
+                    <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                        <li class="nav-item">
+                            <a class="nav-link" asp-controller="Media" asp-action="Index">Home Hub</a>
+                        </li>
+
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" id="browseDropdown" role="button"
+                               data-bs-toggle="dropdown" aria-expanded="false">
+                                Browse Library
+                            </a>
+                            <ul class="dropdown-menu shadow" aria-labelledby="browseDropdown">
+                                <li>
+                                    <a class="dropdown-item fw-semibold" asp-controller="Media" asp-action="Library">
+                                        All Media Items
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider" /></li>
+                                <li>
+                                    <a class="dropdown-item" asp-controller="Media" asp-action="Library" asp-route-category="Books">
+                                        Books &amp; Audiobooks
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" asp-controller="Media" asp-action="Library" asp-route-category="Movies &amp; TV">
+                                        Movies &amp; TV
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" asp-controller="Media" asp-action="Library" asp-route-category="Audio">
+                                        Audio (Music)
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" asp-controller="Media" asp-action="Library" asp-route-category="Video Games">
+                                        Video Games
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" asp-controller="Media" asp-action="Library" asp-route-category="Board Games">
+                                        Board Games
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" asp-controller="Media" asp-action="Library" asp-route-category="Puzzles">
+                                        Puzzles
+                                    </a>
+                                </li>
+                            </ul>
+                        </li>
+
+                        <li class="nav-item">
+                            <a class="nav-link" asp-controller="Media" asp-action="About">About</a>
+                        </li>
+                    </ul>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <a class="btn btn-sm btn-lattice-accent fw-semibold px-3" asp-controller="Media" asp-action="Add">
+                            + Add New Media
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main role="main" class="flex-grow-1 py-4">
+        <div class="container">
+            @if (TempData["SuccessMessage"] != null)
+            {
+                <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+                    @TempData["SuccessMessage"]
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            }
+
+            @RenderBody()
+        </div>
+    </main>
+
+    <footer class="border-top lattice-footer py-3 mt-auto text-muted small">
+        <div class="container d-flex flex-column flex-md-row justify-content-between align-items-center gap-2">
+            <span><strong>MediaLattice</strong>: Personal Media Catalog &amp; Custody Tracker</span>
+            <span class="text-md-end">
+                Part of the Lattice Software Suite:
+                <strong>MediaLattice</strong> &bull;
+                <em>Coming Soon:</em> GearLattice, TrackLattice, FleetLattice &amp; PropertyLattice
+            </span>
+        </div>
+    </footer>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

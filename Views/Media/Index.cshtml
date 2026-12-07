@@ -1,0 +1,271 @@
+@* ============================================================================
+   File: Views/Media/Index.cshtml
+   Project: MediaLattice (Personal Media Library Management Web Application)
+   Description: Home Hub dashboard featuring side-by-side Currently Enjoying
+                and Currently Sharing grids, Favorites showcase, and Collection
+                Summary.
+   ============================================================================ *@
+@model List<MediaLattice.Models.MediaItem>
+@{
+    ViewData["Title"] = "Home Hub";
+
+    var activeItems = Model
+        .Where(m => m.Status == "Currently Reading" ||
+                    m.Status == "Currently Listening" ||
+                    m.Status == "Now Playing")
+        .OrderBy(m => m.SortTitle)
+        .ToList();
+
+    var loanedItems = Model
+        .Where(m => m.Status == "Loaned Out")
+        .OrderBy(m => m.LoanDate)
+        .ThenBy(m => m.SortTitle)
+        .ToList();
+
+    var favoriteItems = Model
+        .Where(m => m.IsFavorite)
+        .OrderBy(m => m.SortTitle)
+        .ToList();
+
+    var bookFormats = ViewBag.BookFormats as Dictionary<string, int> ?? new Dictionary<string, int>();
+    var movieFormats = ViewBag.MovieFormats as Dictionary<string, int> ?? new Dictionary<string, int>();
+    var audioFormats = ViewBag.AudioFormats as Dictionary<string, int> ?? new Dictionary<string, int>();
+    var videoGamePlatforms = ViewBag.VideoGamePlatforms as Dictionary<string, int> ?? new Dictionary<string, int>();
+    var boardGameFormats = ViewBag.BoardGameFormats as Dictionary<string, int> ?? new Dictionary<string, int>();
+    var puzzleFormats = ViewBag.PuzzleFormats as Dictionary<string, int> ?? new Dictionary<string, int>();
+
+    var summaryRows = new List<(string Category, int Total, Dictionary<string, int> Breakdown)>
+    {
+        ("Books", (int)(ViewBag.TotalBooks ?? 0), bookFormats),
+        ("Movies & TV", (int)(ViewBag.TotalMovies ?? 0), movieFormats),
+        ("Audio", (int)(ViewBag.TotalAudio ?? 0), audioFormats),
+        ("Video Games", (int)(ViewBag.TotalVideoGames ?? 0), videoGamePlatforms),
+        ("Board Games", (int)(ViewBag.TotalBoardGames ?? 0), boardGameFormats),
+        ("Puzzles", (int)(ViewBag.TotalPuzzles ?? 0), puzzleFormats)
+    };
+
+    string GetFallbackCover(string category) => category switch
+    {
+        "Books" => "/images/default-book.png",
+        "Movies & TV" => "/images/default-movie.png",
+        "Audio" => "/images/default-audio.png",
+        "Video Games" => "/images/default-videogame.png",
+        "Board Games" => "/images/default-boardgame.png",
+        "Puzzles" => "/images/default-puzzle.png",
+        _ => "/images/default-book.png"
+    };
+}
+
+@* 0. Top Banner Header *@
+<div class="card border-0 shadow-sm mb-4 overflow-hidden">
+    <img src="~/images/medialattice-banner.png"
+         alt="MediaLattice Banner"
+         class="w-100 d-block"
+         style="max-height: 150px; object-fit: cover;" />
+</div>
+
+@* 1 & 2. Side-by-Side Currently Enjoying & Currently Sharing Grids (Up to 3 Across) *@
+<div class="row g-4 mb-4">
+    @* Left Half: Currently Enjoying *@
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body p-4 d-flex flex-column">
+                <div class="text-center mb-3">
+                    <h2 class="h5 fw-bold mb-1 lattice-heading">Currently Enjoying</h2>
+                    <span class="small text-muted">
+                        @activeItems.Count active item@(activeItems.Count == 1 ? "" : "s")
+                    </span>
+                </div>
+
+                @if (activeItems.Any())
+                {
+                    <div class="row row-cols-3 g-3">
+                        @foreach (var item in activeItems.Take(3))
+                        {
+                            var startedDate = item.ActiveSession?.StartedOn.ToString("M/d/yy") ?? "N/A";
+                            string fallback = GetFallbackCover(item.Category);
+
+                            <div class="col text-center">
+                                <a asp-controller="Media"
+                                   asp-action="Library"
+                                   asp-route-category="@item.Category"
+                                   class="text-decoration-none d-block"
+                                   title="@item.Title">
+                                    <img src="@item.EffectiveThumbnailUrl"
+                                         alt="@item.Title"
+                                         class="img-fluid rounded border shadow-sm mb-2"
+                                         style="aspect-ratio: 2 / 3; width: 100%; object-fit: cover;"
+                                         onerror="this.onerror=null;this.src='@fallback';" />
+                                    <div class="small fw-semibold text-truncate">@item.Title</div>
+                                </a>
+                                <div class="text-muted" style="font-size: 0.78rem;">
+                                    Started @startedDate
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="my-auto text-center py-3">
+                        <p class="text-muted small mb-0">
+                            Nothing active right now. Open any item in your
+                            <a asp-controller="Media" asp-action="Library" class="text-decoration-none">library</a>
+                            to begin a session.
+                        </p>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @* Right Half: Currently Sharing *@
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body p-4 d-flex flex-column">
+                <div class="text-center mb-3">
+                    <h2 class="h5 fw-bold mb-1 lattice-heading">Currently Sharing</h2>
+                    <span class="small text-muted">
+                        @loanedItems.Count shared item@(loanedItems.Count == 1 ? "" : "s")
+                    </span>
+                </div>
+
+                @if (loanedItems.Any())
+                {
+                    <div class="row row-cols-3 g-3">
+                        @foreach (var item in loanedItems.Take(3))
+                        {
+                            string fallback = GetFallbackCover(item.Category);
+                            string borrower = string.IsNullOrWhiteSpace(item.LoanedTo) ? "Friend" : item.LoanedTo!;
+                            string sharedMeta = item.LoanDate.HasValue
+                                ? $"{borrower} &bull; {item.LoanDate.Value:M/d/yy}"
+                                : $"With {borrower}";
+
+                            <div class="col text-center">
+                                <a asp-controller="Media"
+                                   asp-action="Library"
+                                   asp-route-category="@item.Category"
+                                   class="text-decoration-none d-block"
+                                   title="@item.Title">
+                                    <img src="@item.EffectiveThumbnailUrl"
+                                         alt="@item.Title"
+                                         class="img-fluid rounded shadow-sm mb-2"
+                                         style="aspect-ratio: 2 / 3; width: 100%; object-fit: cover; border: 2px solid #0dcaf0;"
+                                         onerror="this.onerror=null;this.src='@fallback';" />
+                                    <div class="small fw-semibold text-truncate">@item.Title</div>
+                                </a>
+                                <div class="text-info text-truncate" style="font-size: 0.78rem;" title="@borrower">
+                                    @Html.Raw(sharedMeta)
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="my-auto text-center py-3">
+                        <p class="text-muted small mb-0">
+                            All shared items are back home on your shelves.
+                        </p>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@* 3. Favorites Showcase Card (Shown whenever at least 1 item is starred) *@
+@if (favoriteItems.Any())
+{
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body p-4">
+            <div class="row align-items-center g-3">
+                <div class="col-md-4 text-md-center">
+                    <h2 class="h5 fw-bold mb-1 lattice-heading">&#9733; Favorites</h2>
+                    <span class="small text-muted d-block mb-2">@favoriteItems.Count starred item@(favoriteItems.Count == 1 ? "" : "s")</span>
+                    <a asp-controller="Media"
+                       asp-action="Library"
+                       asp-route-favoritesOnly="true"
+                       class="btn btn-sm btn-outline-secondary">
+                        View All Favorites
+                    </a>
+                </div>
+                <div class="col-md-8">
+                    <div class="row row-cols-3 row-cols-sm-4 row-cols-lg-6 g-3">
+                        @foreach (var fav in favoriteItems.Take(6))
+                        {
+                            string fallback = GetFallbackCover(fav.Category);
+                            <div class="col text-center">
+                                <a asp-controller="Media"
+                                   asp-action="Library"
+                                   asp-route-category="@fav.Category"
+                                   class="text-decoration-none d-block"
+                                   title="@fav.Title (@fav.Category)">
+                                    <img src="@fav.EffectiveThumbnailUrl"
+                                         alt="@fav.Title"
+                                         class="img-fluid rounded border shadow-sm mb-1"
+                                         style="aspect-ratio: 2 / 3; width: 100%; object-fit: cover;"
+                                         onerror="this.onerror=null;this.src='@fallback';" />
+                                    <div class="small fw-semibold text-truncate">@fav.Title</div>
+                                </a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* 4. Overall Collection Summary Card *@
+<div class="card border-0 shadow-sm">
+    <div class="card-header py-3 d-flex justify-content-between align-items-center border-0">
+        <span class="fw-bold">Collection Summary</span>
+        <span class="badge bg-secondary">@(ViewBag.GrandTotal ?? 0) Total Items</span>
+    </div>
+    <div class="card-body px-4 py-3">
+        <div class="d-flex flex-column gap-4">
+            @foreach (var row in summaryRows)
+            {
+                <div class="row g-3 align-items-center mx-0">
+                    <div class="col-md-4 text-md-center">
+                        <a asp-controller="Media"
+                           asp-action="Library"
+                           asp-route-category="@row.Category"
+                           class="fw-bold text-decoration-none lattice-heading fs-6">
+                            @row.Category
+                        </a>
+                        <div class="small text-muted">@row.Total @(row.Total == 1 ? "item" : "items")</div>
+                    </div>
+
+                    <div class="col-md-8">
+                        @if (row.Breakdown.Any())
+                        {
+                            <div class="row row-cols-2 row-cols-sm-3 g-2">
+                                @foreach (var entry in row.Breakdown.OrderBy(k => k.Key))
+                                {
+                                    <div class="col">
+                                        <a asp-controller="Media"
+                                           asp-action="Library"
+                                           asp-route-category="@row.Category"
+                                           asp-route-format="@entry.Key"
+                                           class="d-block py-1 text-center text-md-start text-decoration-none">
+                                            <span class="fw-medium">@entry.Key</span>
+                                            <span class="text-muted"> - @entry.Value</span>
+                                        </a>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-muted small text-center text-md-start">
+                                No items cataloged yet
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
